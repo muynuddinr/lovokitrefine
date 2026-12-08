@@ -15,6 +15,7 @@ export const DEMO_BRANDS: CatalogBrand[] = [
     description:
       "OWON Technology delivers high-resolution digital storage oscilloscopes, 5.5-digit benchtop multimeters, arbitrary waveform generators, and compact programmable DC supplies trusted across R&D labs and universities.",
     bannerUrl: "/images/prod-oscilloscope-owon.jpg",
+    categoryIds: ["cat-oscilloscopes", "cat-meters", "cat-rf-signal"],
   },
   {
     id: "brand-matrix",
@@ -25,6 +26,7 @@ export const DEMO_BRANDS: CatalogBrand[] = [
     description:
       "MATRIX specializes in industrial-grade programmable power supplies, high-power DC electronic loads, precision LCR meters, and IEC-compliant electrical safety test stations.",
     bannerUrl: "/images/prod-dc-power-matrix.jpg",
+    categoryIds: ["cat-power", "cat-meters", "cat-safety"],
   },
   {
     id: "brand-hantek",
@@ -35,6 +37,18 @@ export const DEMO_BRANDS: CatalogBrand[] = [
     description:
       "Hantek provides versatile benchtop digital oscilloscopes, compact USB PC-based signal analyzers, and mixed-domain debug tools engineered for hardware prototyping and maintenance teams.",
     bannerUrl: "/images/prod-hantek-usb-dso.jpg",
+    categoryIds: ["cat-oscilloscopes", "cat-rf-signal"],
+  },
+  {
+    id: "brand-lovosis",
+    name: "Lovosis",
+    slug: "lovosis",
+    origin: "Industrial & Educational Test Partner",
+    tagline: "Educational Trainer Platforms, Benchtop Instruments & Turnkey Lab Systems",
+    description:
+      "Lovosis supplies engineering laboratory trainers, industrial automation test modules, and institutional instrumentation suites across Indian technical campuses.",
+    bannerUrl: "/images/prod-trainer-kit.jpg",
+    categoryIds: ["cat-edu", "cat-oscilloscopes", "cat-power"],
   },
   {
     id: "brand-unit",
@@ -45,6 +59,7 @@ export const DEMO_BRANDS: CatalogBrand[] = [
     description:
       "UNI-T engineers rugged handheld True-RMS multimeters, industrial clamp meters, airflow anemometers, and thermal inspection instruments for plant QA and field technicians.",
     bannerUrl: "/images/prod-multimeter-bench.jpg",
+    categoryIds: ["cat-safety", "cat-meters"],
   },
   {
     id: "brand-lovokit",
@@ -54,7 +69,8 @@ export const DEMO_BRANDS: CatalogBrand[] = [
     tagline: "Modular Electronics Trainer Kits, Power Lab Benches & Calibration Accessories",
     description:
       "LOVOKIT Systems designs rugged educational trainer kits, modular power electronics boards, and turnkey academic instrumentation sets tailored for engineering colleges and skill labs.",
-    bannerUrl: "/images/prod-trainer-kit.jpg",
+    bannerUrl: "/images/about-lab-facility.jpg",
+    categoryIds: ["cat-edu"],
   },
 ];
 
@@ -62,6 +78,7 @@ const RAW_SUBCATEGORIES: CatalogSubcategory[] = [
   {
     id: "sub-bench-dso",
     categoryId: "cat-oscilloscopes",
+    brandIds: ["brand-owon", "brand-hantek", "brand-lovosis"],
     name: "Benchtop Digital Oscilloscopes",
     slug: "benchtop-oscilloscopes",
     description: "2-channel and 4-channel DSOs with deep memory and protocol decoding.",
@@ -70,6 +87,7 @@ const RAW_SUBCATEGORIES: CatalogSubcategory[] = [
   {
     id: "sub-usb-dso",
     categoryId: "cat-oscilloscopes",
+    brandIds: ["brand-hantek", "brand-owon"],
     name: "USB & Portable Oscilloscopes",
     slug: "usb-oscilloscopes",
     description: "Compact PC-tethered and handheld field oscilloscopes.",
@@ -78,14 +96,16 @@ const RAW_SUBCATEGORIES: CatalogSubcategory[] = [
   {
     id: "sub-dc-psu",
     categoryId: "cat-power",
+    brandIds: ["brand-matrix", "brand-lovosis"],
     name: "Programmable DC Power Supplies",
     slug: "dc-power-supplies",
-    description: "Linear and switching regulated DC power supplies with SCPI control.",
+    description: "Single, dual, triple, and high-power DC power supplies with SCPI control.",
     imageUrl: "/images/prod-dc-power-matrix.jpg",
   },
   {
     id: "sub-ac-source",
     categoryId: "cat-power",
+    brandIds: ["brand-matrix"],
     name: "AC Power Sources",
     slug: "ac-power-sources",
     description: "Pure sine-wave programmable AC sources for grid and appliance compliance.",
@@ -94,6 +114,7 @@ const RAW_SUBCATEGORIES: CatalogSubcategory[] = [
   {
     id: "sub-dc-load",
     categoryId: "cat-power",
+    brandIds: ["brand-matrix"],
     name: "DC Electronic Loads",
     slug: "electronic-loads",
     description: "CC, CV, CR, and dynamic transient loads for battery & PSU burn-in.",
@@ -102,6 +123,7 @@ const RAW_SUBCATEGORIES: CatalogSubcategory[] = [
   {
     id: "sub-bench-dmm",
     categoryId: "cat-meters",
+    brandIds: ["brand-owon", "brand-unit"],
     name: "Benchtop Digital Multimeters",
     slug: "benchtop-multimeters",
     description: "4.5 to 6.5-digit precision True-RMS bench multimeters.",
@@ -110,6 +132,7 @@ const RAW_SUBCATEGORIES: CatalogSubcategory[] = [
   {
     id: "sub-lcr",
     categoryId: "cat-meters",
+    brandIds: ["brand-matrix"],
     name: "LCR & Impedance Meters",
     slug: "lcr-meters",
     description: "High-accuracy component bridges for inductors, capacitors, and ESR.",
@@ -118,6 +141,7 @@ const RAW_SUBCATEGORIES: CatalogSubcategory[] = [
   {
     id: "sub-power-meter",
     categoryId: "cat-meters",
+    brandIds: ["brand-owon", "brand-matrix"],
     name: "Digital Power Meters",
     slug: "power-meters",
     description: "AC/DC wattage, harmonic distortion, and standby power analyzers.",
@@ -126,6 +150,7 @@ const RAW_SUBCATEGORIES: CatalogSubcategory[] = [
   {
     id: "sub-func-gen",
     categoryId: "cat-rf-signal",
+    brandIds: ["brand-owon", "brand-hantek"],
     name: "Function & Arbitrary Generators",
     slug: "function-generators",
     description: "Dual-channel DDS/TrueArb signal sources up to 120 MHz.",
@@ -134,6 +159,7 @@ const RAW_SUBCATEGORIES: CatalogSubcategory[] = [
   {
     id: "sub-spectrum",
     categoryId: "cat-rf-signal",
+    brandIds: ["brand-owon"],
     name: "RF Spectrum Analyzers",
     slug: "spectrum-analyzers",
     description: "Benchtop RF analyzers with tracking generators for EMI & wireless debug.",
@@ -142,6 +168,7 @@ const RAW_SUBCATEGORIES: CatalogSubcategory[] = [
   {
     id: "sub-safety",
     categoryId: "cat-safety",
+    brandIds: ["brand-matrix"],
     name: "Electrical Safety & Hipot Testers",
     slug: "electrical-safety-testers",
     description: "AC/DC dielectric withstand, IR, and ground bond compliance analyzers.",
@@ -150,6 +177,7 @@ const RAW_SUBCATEGORIES: CatalogSubcategory[] = [
   {
     id: "sub-anemometer",
     categoryId: "cat-safety",
+    brandIds: ["brand-unit"],
     name: "Anemometers & Airflow Meters",
     slug: "anemometers",
     description: "Precision vane and hot-wire anemometers for HVAC and cleanroom validation.",
@@ -158,6 +186,7 @@ const RAW_SUBCATEGORIES: CatalogSubcategory[] = [
   {
     id: "sub-trainers",
     categoryId: "cat-edu",
+    brandIds: ["brand-lovokit", "brand-lovosis"],
     name: "Electronics Trainer Kits",
     slug: "electronics-trainer-kits",
     description: "Analog, digital, and microcontroller laboratory trainer platforms.",
@@ -166,6 +195,7 @@ const RAW_SUBCATEGORIES: CatalogSubcategory[] = [
   {
     id: "sub-power-edu",
     categoryId: "cat-edu",
+    brandIds: ["brand-lovokit", "brand-lovosis"],
     name: "Power Electronics Lab Modules",
     slug: "power-lab-modules",
     description: "SCR, IGBT, and motor drive training benches for engineering labs.",
@@ -178,6 +208,7 @@ export const DEMO_CATEGORIES: CatalogCategory[] = [
     id: "cat-oscilloscopes",
     name: "Digital Oscilloscopes",
     slug: "digital-oscilloscopes",
+    brandIds: ["brand-owon", "brand-hantek", "brand-lovosis"],
     description:
       "High-bandwidth 2-channel and 4-channel benchtop and USB oscilloscopes for embedded debug, power integrity, and serial bus decoding.",
     imageUrl: "/images/prod-oscilloscope-owon.jpg",
@@ -187,6 +218,7 @@ export const DEMO_CATEGORIES: CatalogCategory[] = [
     id: "cat-power",
     name: "Power Supplies & Loads",
     slug: "power-supplies-loads",
+    brandIds: ["brand-matrix", "brand-lovosis"],
     description:
       "Programmable DC power supplies, pure-sine AC power sources, and dynamic DC electronic loads for EV, battery, and converter testing.",
     imageUrl: "/images/prod-dc-power-matrix.jpg",
@@ -196,6 +228,7 @@ export const DEMO_CATEGORIES: CatalogCategory[] = [
     id: "cat-meters",
     name: "Multimeters & LCR Meters",
     slug: "multimeters-lcr-meters",
+    brandIds: ["brand-owon", "brand-matrix", "brand-unit"],
     description:
       "Precision True-RMS benchtop multimeters, LCR bridges, and digital power analyzers for R&D metrology and incoming component QC.",
     imageUrl: "/images/prod-multimeter-bench.jpg",
@@ -205,6 +238,7 @@ export const DEMO_CATEGORIES: CatalogCategory[] = [
     id: "cat-rf-signal",
     name: "Signal & RF Analyzers",
     slug: "signal-rf-analyzers",
+    brandIds: ["brand-owon", "brand-hantek"],
     description:
       "Dual-channel arbitrary waveform generators and RF spectrum analyzers for EMI pre-compliance, modulation testing, and RF tuning.",
     imageUrl: "/images/prod-spectrum-analyzer.jpg",
@@ -214,6 +248,7 @@ export const DEMO_CATEGORIES: CatalogCategory[] = [
     id: "cat-safety",
     name: "Safety & Environmental",
     slug: "safety-environmental",
+    brandIds: ["brand-matrix", "brand-unit"],
     description:
       "Dielectric Hipot testers, insulation analyzers, and precision vane anemometers built for factory QA and industrial field verification.",
     imageUrl: "/images/prod-ac-source.jpg",
@@ -223,6 +258,7 @@ export const DEMO_CATEGORIES: CatalogCategory[] = [
     id: "cat-edu",
     name: "Educational & Lab Kits",
     slug: "educational-lab-kits",
+    brandIds: ["brand-lovokit", "brand-lovosis"],
     description:
       "Rugged analog/digital trainer kits and modular laboratory workstations engineered for universities, polytechnics, and training centres.",
     imageUrl: "/images/prod-trainer-kit.jpg",
@@ -988,6 +1024,166 @@ export const DEMO_PRODUCTS: CatalogProduct[] = [
     documents: [
       { title: "PE-400 Power Lab Experiment Manual", url: "#datasheet-pe400", type: "PDF", size: "4.1 MB" },
     ],
+  },
+  {
+    id: "prod-owon-sds1102",
+    slug: "owon-sds1102-100mhz-2ch-digital-storage-oscilloscope",
+    name: "OWON SDS1102 100 MHz 2-Channel Digital Storage Oscilloscope",
+    modelNumber: "SDS1102",
+    sku: "LVK-OWO-SDS1102",
+    shortDescription:
+      "100 MHz 2-channel DSO with 1 GSa/s sample rate, 10K record length, and crisp 7-inch TFT LCD.",
+    description:
+      "Built for everyday electronics debugging, embedded firmware inspection, and academic labs, the OWON SDS1102 pairs 100 MHz dual-channel acquisition with an ultra-slim benchtop chassis and USB host waveform export.",
+    price: 39500,
+    compareAtPrice: 44000,
+    gstRate: 18,
+    gstIncluded: false,
+    inStock: true,
+    stockQuantity: 16,
+    badge: "Popular",
+    warranty: "3 Years Manufacturer Warranty",
+    leadTime: "Dispatches in 24 hrs",
+    isFeatured: false,
+    isTrending: true,
+    isBestSeller: false,
+    isNewArrival: false,
+    images: ["/images/prod-oscilloscope-owon.jpg", "/images/hero-bench.jpg"],
+    brand: brandMap["brand-owon"],
+    category: catMap["cat-oscilloscopes"],
+    subcategory: subMap["sub-bench-dso"],
+    keyFeatures: [
+      "100 MHz analog bandwidth across 2 BNC channels",
+      "1 GSa/s real-time sample rate with 7-inch 800×480 color LCD",
+      "SCPI and LabVIEW remote control support via USB",
+    ],
+    applications: ["Embedded MCU debugging", "Academic ECE benchtop labs"],
+    specifications: [
+      { group: "Acquisition", label: "Channels", value: "2" },
+      { group: "Acquisition", label: "Bandwidth", value: "100 MHz" },
+      { group: "Acquisition", label: "Sample Rate", value: "1 GSa/s" },
+      { group: "Display", label: "Screen", value: "7-inch LCD" },
+    ],
+    documents: [{ title: "SDS1102 Datasheet", url: "#datasheet-sds1102", type: "PDF", size: "1.4 MB" }],
+  },
+  {
+    id: "prod-owon-sds1202",
+    slug: "owon-sds1202-200mhz-2ch-digital-storage-oscilloscope",
+    name: "OWON SDS1202 200 MHz 2-Channel Digital Storage Oscilloscope",
+    modelNumber: "SDS1202",
+    sku: "LVK-OWO-SDS1202",
+    shortDescription:
+      "200 MHz dual-channel benchtop oscilloscope with 1 GSa/s sampling, FFT, and USB waveform capture.",
+    description:
+      "Higher-bandwidth sibling in the OWON SDS series, the SDS1202 captures fast rising-edge digital clocks, high-frequency PWM switching, and communication signals with ease.",
+    price: 52000,
+    compareAtPrice: 57500,
+    gstRate: 18,
+    gstIncluded: false,
+    inStock: true,
+    stockQuantity: 9,
+    badge: "Pro",
+    warranty: "3 Years Manufacturer Warranty",
+    leadTime: "Dispatches in 24 hrs",
+    isFeatured: false,
+    isTrending: false,
+    isBestSeller: false,
+    isNewArrival: false,
+    images: ["/images/prod-oscilloscope-owon.jpg", "/images/hero-bench.jpg"],
+    brand: brandMap["brand-owon"],
+    category: catMap["cat-oscilloscopes"],
+    subcategory: subMap["sub-bench-dso"],
+    keyFeatures: [
+      "200 MHz bandwidth, 2 analog channels, 1 GSa/s real-time sampling",
+      "Multi-window FFT spectrum analysis & auto-measurements",
+    ],
+    applications: ["High-speed SPI/clock integrity", "SMPS gate-drive inspection"],
+    specifications: [
+      { group: "Acquisition", label: "Channels", value: "2" },
+      { group: "Acquisition", label: "Bandwidth", value: "200 MHz" },
+      { group: "Acquisition", label: "Sample Rate", value: "1 GSa/s" },
+      { group: "Display", label: "Screen", value: "7-inch LCD" },
+    ],
+    documents: [{ title: "SDS1202 Datasheet", url: "#datasheet-sds1202", type: "PDF", size: "1.4 MB" }],
+  },
+  {
+    id: "prod-matrix-mps6020p",
+    slug: "matrix-mps-6020p-programmable-high-power-dc-supply",
+    name: "MATRIX MPS-6020P 60V / 20A 1200W High-Power Programmable DC Supply",
+    modelNumber: "MPS-6020P",
+    sku: "LVK-MTX-MPS6020P",
+    shortDescription:
+      "High-power 1200W programmable DC power supply (0–60V / 0–20A) with RS232/USB SCPI automation.",
+    description:
+      "Built for EV subsystem validation, DC motor drives, and industrial burn-in racks, the MATRIX MPS-6020P delivers clean 0–60V / 0–20A regulated DC output with programmable list sequences and OVP/OCP/OTP protection.",
+    price: 220000,
+    compareAtPrice: 238000,
+    gstRate: 18,
+    gstIncluded: false,
+    inStock: true,
+    stockQuantity: 3,
+    badge: "High Power",
+    warranty: "2 Years Manufacturer Warranty",
+    leadTime: "Dispatches in 48 hrs",
+    isFeatured: false,
+    isTrending: false,
+    isBestSeller: false,
+    isNewArrival: true,
+    images: ["/images/prod-dc-power-matrix.jpg", "/images/industry-power-ev.jpg"],
+    brand: brandMap["brand-matrix"],
+    category: catMap["cat-power"],
+    subcategory: subMap["sub-dc-psu"],
+    keyFeatures: [
+      "0–60V output voltage, 0–20A output current, 1200W rated power",
+      "RS232, USB, and analog remote sense terminals",
+    ],
+    applications: ["EV subsystem & BMS bench supply", "Industrial burn-in racks"],
+    specifications: [
+      { group: "Output Ratings", label: "Output Voltage", value: "0 – 60 V DC" },
+      { group: "Output Ratings", label: "Output Current", value: "0 – 20 A" },
+      { group: "Output Ratings", label: "Output Power", value: "1200 W" },
+      { group: "Interface", label: "Remote Control", value: "RS232 / USB (SCPI)" },
+    ],
+    documents: [{ title: "MPS-6020P Datasheet", url: "#datasheet-mps6020p", type: "PDF", size: "1.8 MB" }],
+  },
+  {
+    id: "prod-lovosis-dse200",
+    slug: "lovosis-dse-200-embedded-microcontroller-lab-trainer",
+    name: "Lovosis DSE-200 Embedded & Microcontroller Engineering Trainer System",
+    modelNumber: "DSE-200",
+    sku: "LVK-LVS-DSE200",
+    shortDescription:
+      "Modular ARM Cortex & AVR microcontroller lab workstation with integrated sensors, DAC/ADC & OLED telemetry.",
+    description:
+      "Designed by Lovosis for university embedded systems and IoT curricula, the DSE-200 combines interchangeable MCU daughterboards with on-board PWM motor drivers, I2C/SPI peripherals, and shielded oscilloscope probe headers.",
+    price: 16400,
+    compareAtPrice: 18500,
+    gstRate: 18,
+    gstIncluded: false,
+    inStock: true,
+    stockQuantity: 19,
+    badge: "Academic",
+    warranty: "2 Years Institutional Warranty",
+    leadTime: "Dispatches in 24–48 hrs",
+    isFeatured: false,
+    isTrending: false,
+    isBestSeller: false,
+    isNewArrival: true,
+    images: ["/images/prod-trainer-kit.jpg", "/images/about-lab-facility.jpg"],
+    brand: brandMap["brand-lovosis"],
+    category: catMap["cat-edu"],
+    subcategory: subMap["sub-trainers"],
+    keyFeatures: [
+      "Modular MCU slots supporting ARM, AVR, and ESP32 boards",
+      "Integrated 12-bit DAC/ADC, PWM driver & isolated USB debugger",
+    ],
+    applications: ["University Embedded Systems Labs", "IoT & Robotics Workshops"],
+    specifications: [
+      { group: "Architecture", label: "MCU Support", value: "ARM Cortex-M / AVR / ESP32" },
+      { group: "Power", label: "Supply Rails", value: "5 V / 3.3 V Short-Protected" },
+      { group: "Peripherals", label: "Buses", value: "SPI, I2C, UART, CAN Headers" },
+    ],
+    documents: [{ title: "Lovosis DSE-200 Lab Guide", url: "#datasheet-dse200", type: "PDF", size: "2.9 MB" }],
   },
 ];
 

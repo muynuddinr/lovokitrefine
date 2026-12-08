@@ -1,15 +1,31 @@
 "use client";
 
 import Link from "next/link";
-import { Heart, ArrowRight } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ArrowRight, Heart } from "lucide-react";
 import { AccountShell } from "@/components/account/AccountShell";
 import { ProductCard } from "@/components/ui/ProductCard";
 import { useWishlist } from "@/components/wishlist/WishlistProvider";
-import { DEMO_PRODUCTS } from "@/lib/data/demo-catalog";
+import type { CatalogProduct } from "@/lib/types/catalog";
 
 export default function AccountWishlistPage() {
   const { ids } = useWishlist();
-  const saved = DEMO_PRODUCTS.filter((p) => ids.includes(p.id));
+  const [catalogProducts, setCatalogProducts] = useState<CatalogProduct[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/catalogue", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { products?: CatalogProduct[] } | null) => {
+        if (active && d?.products) setCatalogProducts(d.products);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const saved = catalogProducts.filter((p) => ids.includes(p.id));
 
   return (
     <AccountShell

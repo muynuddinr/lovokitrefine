@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { Breadcrumbs, type BreadcrumbItem } from "@/components/ui/Breadcrumbs";
 import { ProductDetailClient } from "@/components/product/ProductDetailClient";
@@ -31,7 +32,7 @@ export async function generateMetadata({
   };
 }
 
-export default async function ProductDetailPage({
+async function ProductDetailContent({
   params,
 }: {
   params: Promise<{ slug: string }>;
@@ -91,5 +92,23 @@ export default async function ProductDetailPage({
         </section>
       )}
     </div>
+  );
+}
+
+export default function ProductDetailPage({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}) {
+  return (
+    <Suspense
+      fallback={
+        <div className="container-shell py-20 text-center text-sm text-[#777777]">
+          Loading instrument specifications...
+        </div>
+      }
+    >
+      <ProductDetailContent params={params} />
+    </Suspense>
   );
 }

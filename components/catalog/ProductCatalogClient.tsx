@@ -57,11 +57,18 @@ export function ProductCatalogClient({
           .toLowerCase();
         if (!hay.includes(q)) return false;
       }
-      if (
-        selectedCategories.length > 0 &&
-        (!p.category || !selectedCategories.includes(p.category.id))
-      ) {
-        return false;
+      if (selectedCategories.length > 0) {
+        const expandedCatIds = new Set<string>();
+        for (const selId of selectedCategories) {
+          expandedCatIds.add(selId);
+          const foundCat = categories.find((c) => c.id === selId);
+          for (const mid of foundCat?.mergedCategoryIds ?? []) {
+            expandedCatIds.add(mid);
+          }
+        }
+        if (!p.category || !expandedCatIds.has(p.category.id)) {
+          return false;
+        }
       }
       if (
         selectedBrands.length > 0 &&
@@ -85,7 +92,7 @@ export function ProductCatalogClient({
       sorted.sort((a, b) => Number(Boolean(b.isFeatured)) - Number(Boolean(a.isFeatured)));
     }
     return sorted;
-  }, [products, search, selectedCategories, selectedBrands, inStockOnly, maxPrice, sortBy]);
+  }, [products, categories, search, selectedCategories, selectedBrands, inStockOnly, maxPrice, sortBy]);
 
   const hasActiveFilters =
     Boolean(search.trim()) ||

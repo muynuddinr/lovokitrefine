@@ -1,258 +1,253 @@
 "use client";
 
 import { useState } from "react";
-import { Edit2, MapPin, Plus, Trash2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Loader2, MapPin } from "lucide-react";
 import { AccountShell } from "@/components/account/AccountShell";
-
-interface AddressEntry {
-  id: string;
-  label: string;
-  recipient: string;
-  line: string;
-  cityStatePin: string;
-  phone: string;
-  isDefault: boolean;
-}
-
-const INITIAL_ADDRESSES: AddressEntry[] = [
-  {
-    id: "addr-1",
-    label: "R&D Lab / Receiving Dock",
-    recipient: "Arvind Kulkarni · Apex Power Systems",
-    line: "Plot 42, Electronics Estate, MIDC Bhosari",
-    cityStatePin: "Pune, Maharashtra - 411026",
-    phone: "+91 98220 45190",
-    isDefault: true,
-  },
-  {
-    id: "addr-2",
-    label: "Billing & Corporate Office",
-    recipient: "Accounts Payable · Apex Power Systems",
-    line: "Suite 508, Baner Business Bay, Baner Road",
-    cityStatePin: "Pune, Maharashtra - 411045",
-    phone: "+91 20 4850 1122",
-    isDefault: false,
-  },
-];
-
-function readAddresses(): AddressEntry[] {
-  if (typeof window === "undefined") return INITIAL_ADDRESSES;
-  try {
-    const raw = window.localStorage.getItem("lovokit_addresses_v1");
-    if (!raw) return INITIAL_ADDRESSES;
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : INITIAL_ADDRESSES;
-  } catch {
-    return INITIAL_ADDRESSES;
-  }
-}
+import { useCustomerAuth } from "@/components/auth/CustomerAuthProvider";
 
 export default function SavedAddressesPage() {
-  const [addresses, setAddresses] = useState<AddressEntry[]>(readAddresses);
-  const [formOpen, setFormOpen] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [label, setLabel] = useState("");
-  const [recipient, setRecipient] = useState("");
-  const [line, setLine] = useState("");
-  const [cityStatePin, setCityStatePin] = useState("");
-  const [phone, setPhone] = useState("");
+  const { user, refreshUser } = useCustomerAuth();
 
-  const persist = (next: AddressEntry[]) => {
-    setAddresses(next);
-    try {
-      window.localStorage.setItem("lovokit_addresses_v1", JSON.stringify(next));
-    } catch {
-      // Ignore storage error
-    }
-  };
+  const [addr1Draft, setAddr1Draft] = useState<string | null>(null);
+  const [addr2Draft, setAddr2Draft] = useState<string | null>(null);
+  const [addr3Draft, setAddr3Draft] = useState<string | null>(null);
+  const [cityDraft, setCityDraft] = useState<string | null>(null);
+  const [stateDraft, setStateDraft] = useState<string | null>(null);
+  const [countryDraft, setCountryDraft] = useState<string | null>(null);
+  const [pinDraft, setPinDraft] = useState<string | null>(null);
+  const [phoneDraft, setPhoneDraft] = useState<string | null>(null);
 
-  const startNew = () => {
-    setEditingId(null);
-    setLabel("");
-    setRecipient("");
-    setLine("");
-    setCityStatePin("");
-    setPhone("");
-    setFormOpen(true);
-  };
+  const addressLine1 = addr1Draft ?? user?.address_line_1 ?? "";
+  const addressLine2 = addr2Draft ?? user?.address_line_2 ?? "";
+  const addressLine3 = addr3Draft ?? user?.address_line_3 ?? "";
+  const city = cityDraft ?? user?.city ?? "";
+  const stateName = stateDraft ?? user?.state ?? "";
+  const country = countryDraft ?? user?.country ?? "India";
+  const pincode = pinDraft ?? user?.pincode ?? "";
+  const phone = phoneDraft ?? user?.phone_number ?? "";
 
-  const startEdit = (addr: AddressEntry) => {
-    setEditingId(addr.id);
-    setLabel(addr.label);
-    setRecipient(addr.recipient);
-    setLine(addr.line);
-    setCityStatePin(addr.cityStatePin);
-    setPhone(addr.phone);
-    setFormOpen(true);
-  };
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState("");
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (editingId) {
-      persist(
-        addresses.map((a) =>
-          a.id === editingId
-            ? { ...a, label, recipient, line, cityStatePin, phone }
-            : a
-        )
-      );
-    } else {
-      persist([
-        ...addresses,
-        {
-          id: `addr-${Date.now()}`,
-          label: label || "Lab Address",
-          recipient,
-          line,
-          cityStatePin,
-          phone,
-          isDefault: addresses.length === 0,
-        },
-      ]);
+    setSaving(true);
+    setSaved(false);
+    setError("");
+    try {
+      const res = await fetch("/api/account/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          address_line_1: addressLine1 || null,
+          address_line_2: addressLine2 || null,
+          address_line_3: addressLine3 || null,
+          city: city || null,
+          state: stateName || null,
+          country: country || "India",
+          pincode: pincode || null,
+          phone_number: phone || null,
+        }),
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        setError(data.error || "Could not update address in Supabase.");
+      } else {
+        await refreshUser();
+        setSaved(true);
+      }
+    } catch {
+      setError("Network error updating shipping address.");
+    } finally {
+      setSaving(false);
     }
-    setFormOpen(false);
-    setEditingId(null);
   };
+
+  const formattedSummary = [
+    addressLine1,
+    addressLine2,
+    addressLine3,
+    city,
+    stateName,
+    pincode,
+    country,
+  ]
+    .filter(Boolean)
+    .join(", ");
 
   return (
     <AccountShell
       title="Saved Addresses"
-      subtitle="Add, edit, delete, and select your default shipping and GST billing addresses."
+      subtitle="Manage your primary shipping dock and GST billing address synced with Supabase."
     >
-      <div className="space-y-5">
-        <div className="flex justify-end">
-          <button
-            type="button"
-            onClick={() => (formOpen ? setFormOpen(false) : startNew())}
-            className="inline-flex items-center gap-1.5 rounded-full bg-[#F5B900] px-5 py-2.5 text-xs font-semibold text-[#111111]"
-          >
-            <Plus className="h-4 w-4" />
-            {formOpen ? "Cancel" : "Add New Address"}
-          </button>
-        </div>
-
-        {formOpen && (
-          <form
-            onSubmit={handleSubmit}
-            className="rounded-3xl border border-[#EAEAEA] bg-[#F7F7F5] p-6 grid grid-cols-1 gap-4 sm:grid-cols-2"
-          >
-            <h3 className="sm:col-span-2 text-sm font-bold text-[#111111]">
-              {editingId ? "Edit Address" : "Add New Address"}
-            </h3>
-            <input
-              required
-              placeholder="Address Label (e.g. Plant QA Lab)"
-              value={label}
-              onChange={(e) => setLabel(e.target.value)}
-              className="h-11 rounded-xl border border-[#EAEAEA] bg-white px-4 text-sm"
-            />
-            <input
-              required
-              placeholder="Recipient Name"
-              value={recipient}
-              onChange={(e) => setRecipient(e.target.value)}
-              className="h-11 rounded-xl border border-[#EAEAEA] bg-white px-4 text-sm"
-            />
-            <input
-              required
-              placeholder="Street / Building / Industrial Plot"
-              value={line}
-              onChange={(e) => setLine(e.target.value)}
-              className="h-11 rounded-xl border border-[#EAEAEA] bg-white px-4 text-sm sm:col-span-2"
-            />
-            <input
-              required
-              placeholder="City, State - PIN"
-              value={cityStatePin}
-              onChange={(e) => setCityStatePin(e.target.value)}
-              className="h-11 rounded-xl border border-[#EAEAEA] bg-white px-4 text-sm"
-            />
-            <input
-              required
-              placeholder="Contact Phone"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              className="h-11 rounded-xl border border-[#EAEAEA] bg-white px-4 text-sm"
-            />
-            <div className="sm:col-span-2">
-              <button
-                type="submit"
-                className="rounded-full bg-[#111111] px-6 py-2.5 text-xs font-semibold text-white"
-              >
-                {editingId ? "Update Address" : "Save Address"}
-              </button>
+      <div className="space-y-6">
+        <div className="rounded-3xl border border-[#EAEAEA] bg-[#F7F7F5] p-6">
+          <div className="flex items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#EAEAEA] bg-white">
+              <MapPin className="h-4 w-4 text-[#111111]" />
             </div>
-          </form>
-        )}
-
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          {addresses.map((addr) => (
-            <div
-              key={addr.id}
-              className="flex flex-col justify-between rounded-3xl border border-[#EAEAEA] bg-white p-6"
-            >
-              <div>
-                <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#111111]">
-                    <MapPin className="h-3.5 w-3.5 text-[#F5B900]" />
-                    {addr.label}
-                  </span>
-                  {addr.isDefault && (
-                    <span className="rounded-full bg-[#F5B900] px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#111111]">
-                      Default
-                    </span>
-                  )}
-                </div>
-                <p className="mt-3 text-sm font-semibold text-[#111111]">
-                  {addr.recipient}
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-sm font-bold text-[#111111]">
+                  Default Shipping &amp; Receiving Address
                 </p>
-                <p className="mt-1 text-xs text-[#777777]">{addr.line}</p>
-                <p className="text-xs text-[#777777]">{addr.cityStatePin}</p>
-                <p className="mt-2 font-mono text-xs text-[#111111]">{addr.phone}</p>
+                <span className="rounded-full bg-[#F5B900] px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#111111]">
+                  Primary
+                </span>
               </div>
-
-              <div className="mt-5 flex items-center justify-between border-t border-[#EAEAEA] pt-3">
-                {!addr.isDefault ? (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      persist(
-                        addresses.map((a) => ({ ...a, isDefault: a.id === addr.id }))
-                      )
-                    }
-                    className="text-xs font-semibold text-[#111111] hover:underline"
-                  >
-                    Set as Default
-                  </button>
-                ) : (
-                  <span className="text-[11px] text-[#777777]">Primary Shipping</span>
-                )}
-
-                <div className="flex items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={() => startEdit(addr)}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-[#777777] hover:text-[#111111]"
-                    aria-label="Edit address"
-                  >
-                    <Edit2 className="h-3.5 w-3.5" />
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      persist(addresses.filter((a) => a.id !== addr.id))
-                    }
-                    className="text-[#777777] hover:text-[#111111]"
-                    aria-label="Delete address"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
+              <p className="mt-1 text-xs text-[#777777]">
+                {formattedSummary ||
+                  "No shipping address saved yet. Complete the form below."}
+              </p>
+              {phone && (
+                <p className="mt-1 font-mono text-xs text-[#111111]">
+                  Contact: {phone}
+                </p>
+              )}
             </div>
-          ))}
+          </div>
         </div>
+
+        <form
+          onSubmit={handleSave}
+          className="rounded-3xl border border-[#EAEAEA] bg-white p-6 sm:p-8 space-y-5"
+        >
+          <div className="flex items-center justify-between border-b border-[#EAEAEA] pb-4">
+            <h2 className="text-base font-bold text-[#111111]">
+              Edit Delivery Address
+            </h2>
+            {saved && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                Saved to Supabase
+              </span>
+            )}
+          </div>
+
+          {error && (
+            <div className="flex items-center gap-2 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-medium text-red-700">
+              <AlertTriangle className="h-4 w-4 shrink-0" />
+              {error}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold text-[#111111]">
+                Street Address / Lab Building / Plot *
+              </label>
+              <input
+                required
+                type="text"
+                value={addressLine1}
+                onChange={(e) => setAddr1Draft(e.target.value)}
+                placeholder="Plot / Building / Industrial Estate"
+                className="mt-1.5 h-11 w-full rounded-xl border border-[#EAEAEA] bg-[#F7F7F5] px-4 text-sm focus:border-[#111111] focus:bg-white focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[#111111]">
+                Address Line 2 (Optional)
+              </label>
+              <input
+                type="text"
+                value={addressLine2}
+                onChange={(e) => setAddr2Draft(e.target.value)}
+                placeholder="Floor / Wing / Department"
+                className="mt-1.5 h-11 w-full rounded-xl border border-[#EAEAEA] bg-[#F7F7F5] px-4 text-sm focus:border-[#111111] focus:bg-white focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[#111111]">
+                Landmark / Line 3 (Optional)
+              </label>
+              <input
+                type="text"
+                value={addressLine3}
+                onChange={(e) => setAddr3Draft(e.target.value)}
+                placeholder="Near Industrial Area / Park"
+                className="mt-1.5 h-11 w-full rounded-xl border border-[#EAEAEA] bg-[#F7F7F5] px-4 text-sm focus:border-[#111111] focus:bg-white focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[#111111]">
+                City *
+              </label>
+              <input
+                required
+                type="text"
+                value={city}
+                onChange={(e) => setCityDraft(e.target.value)}
+                className="mt-1.5 h-11 w-full rounded-xl border border-[#EAEAEA] bg-[#F7F7F5] px-4 text-sm focus:border-[#111111] focus:bg-white focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[#111111]">
+                State *
+              </label>
+              <input
+                required
+                type="text"
+                value={stateName}
+                onChange={(e) => setStateDraft(e.target.value)}
+                className="mt-1.5 h-11 w-full rounded-xl border border-[#EAEAEA] bg-[#F7F7F5] px-4 text-sm focus:border-[#111111] focus:bg-white focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[#111111]">
+                PIN Code *
+              </label>
+              <input
+                required
+                type="text"
+                maxLength={10}
+                value={pincode}
+                onChange={(e) => setPinDraft(e.target.value)}
+                className="mt-1.5 h-11 w-full rounded-xl border border-[#EAEAEA] bg-[#F7F7F5] px-4 font-mono text-sm focus:border-[#111111] focus:bg-white focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[#111111]">
+                Delivery Contact Phone
+              </label>
+              <input
+                type="tel"
+                value={phone}
+                onChange={(e) => setPhoneDraft(e.target.value)}
+                placeholder="+91 98XXXXXXXX"
+                className="mt-1.5 h-11 w-full rounded-xl border border-[#EAEAEA] bg-[#F7F7F5] px-4 text-sm focus:border-[#111111] focus:bg-white focus:outline-none"
+              />
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold text-[#111111]">
+                Country
+              </label>
+              <input
+                type="text"
+                value={country}
+                onChange={(e) => setCountryDraft(e.target.value)}
+                className="mt-1.5 h-11 w-full rounded-xl border border-[#EAEAEA] bg-[#F7F7F5] px-4 text-sm focus:border-[#111111] focus:bg-white focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            disabled={saving}
+            className="inline-flex items-center gap-2 rounded-full bg-[#F5B900] px-7 py-3 text-sm font-bold text-[#111111] transition hover:bg-[#E0A800] disabled:opacity-60"
+          >
+            {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+            {saving ? "Saving Address..." : "Save Shipping Address"}
+          </button>
+        </form>
       </div>
     </AccountShell>
   );

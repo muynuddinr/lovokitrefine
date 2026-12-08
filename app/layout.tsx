@@ -1,12 +1,10 @@
 import type { Metadata } from "next";
 import { Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
+import { CustomerAuthProvider } from "@/components/auth/CustomerAuthProvider";
 import { CartProvider } from "@/components/cart/CartProvider";
 import { WishlistProvider } from "@/components/wishlist/WishlistProvider";
-import { AnnouncementBar } from "@/components/layout/AnnouncementBar";
-import { SiteHeader } from "@/components/layout/SiteHeader";
-import { SiteFooter } from "@/components/layout/SiteFooter";
-import { CartDrawer } from "@/components/cart/CartDrawer";
+import { StorefrontShell } from "@/components/layout/StorefrontShell";
 import { getNavigationCatalog } from "@/lib/supabase/catalog-shell";
 
 const plusJakarta = Plus_Jakarta_Sans({
@@ -32,7 +30,8 @@ export const metadata: Metadata = {
 };
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
-  const { categories, brands, products } = await getNavigationCatalog();
+  const { categories, rawCategories, brands, products } =
+    await getNavigationCatalog();
 
   return (
     <html
@@ -41,15 +40,20 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       className={`${plusJakarta.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col bg-white text-[#111111]">
-        <CartProvider>
-          <WishlistProvider>
-            <AnnouncementBar />
-            <SiteHeader categories={categories} brands={brands} products={products} />
-            <main className="flex-1">{children}</main>
-            <SiteFooter categories={categories} brands={brands} />
-            <CartDrawer />
-          </WishlistProvider>
-        </CartProvider>
+        <CustomerAuthProvider>
+          <CartProvider>
+            <WishlistProvider>
+              <StorefrontShell
+                categories={categories}
+                rawCategories={rawCategories}
+                brands={brands}
+                products={products}
+              >
+                {children}
+              </StorefrontShell>
+            </WishlistProvider>
+          </CartProvider>
+        </CustomerAuthProvider>
       </body>
     </html>
   );

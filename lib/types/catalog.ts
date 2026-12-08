@@ -5,12 +5,16 @@ export interface CatalogCategory {
   description?: string | null;
   imageUrl?: string | null;
   productCount?: number;
+  brandIds?: string[];
+  mergedCategoryIds?: string[];
+  mergedSlugs?: string[];
   subcategories?: CatalogSubcategory[];
 }
 
 export interface CatalogSubcategory {
   id: string;
   categoryId: string;
+  brandIds?: string[];
   name: string;
   slug: string;
   description?: string | null;
@@ -27,6 +31,7 @@ export interface CatalogBrand {
   origin?: string | null;
   logoUrl?: string | null;
   bannerUrl?: string | null;
+  categoryIds?: string[];
   productCount?: number;
 }
 

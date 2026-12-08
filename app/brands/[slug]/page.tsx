@@ -5,9 +5,9 @@ import { Breadcrumbs } from "@/components/ui/Breadcrumbs";
 import { ProductCatalogClient } from "@/components/catalog/ProductCatalogClient";
 import {
   getAllBrands,
-  getAllCategories,
   getAllProducts,
   getBrandBySlug,
+  getCategoriesForBrand,
 } from "@/lib/data/catalog-service";
 
 export async function generateStaticParams() {
@@ -38,16 +38,12 @@ export default async function BrandDetailPage({
   const brand = await getBrandBySlug(slug);
   if (!brand) notFound();
 
-  const [allProducts, allCategories] = await Promise.all([
+  const [allProducts, brandCategories] = await Promise.all([
     getAllProducts(),
-    getAllCategories(),
+    getCategoriesForBrand(brand.id),
   ]);
 
   const products = allProducts.filter((p) => p.brand?.id === brand.id);
-  const catIds = new Set(
-    products.map((p) => p.category?.id).filter((id): id is string => Boolean(id))
-  );
-  const brandCategories = allCategories.filter((c) => catIds.has(c.id));
 
   return (
     <div className="bg-white">

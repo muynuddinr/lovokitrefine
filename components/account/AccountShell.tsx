@@ -13,8 +13,9 @@ import {
   ShieldCheck,
   User,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { useCustomerAuth } from "@/components/auth/CustomerAuthProvider";
 import { Breadcrumbs } from "@/components/ui/Breadcrumbs";
+import { cn } from "@/lib/utils";
 
 const ACCOUNT_NAV = [
   { href: "/account", label: "Dashboard", icon: LayoutDashboard },
@@ -25,26 +26,6 @@ const ACCOUNT_NAV = [
   { href: "/account/security", label: "Security Settings", icon: Lock },
   { href: "/account/settings", label: "Notifications & GST", icon: Bell },
 ];
-
-export function useStoredProfileName() {
-  if (typeof window === "undefined") {
-    return { name: "Arvind Kulkarni", email: "arvind.kulkarni@apexpower.in", organization: "Apex Power & R&D Labs" };
-  }
-  try {
-    const raw = window.localStorage.getItem("lovokit_user_v1");
-    if (!raw) {
-      return { name: "Arvind Kulkarni", email: "arvind.kulkarni@apexpower.in", organization: "Apex Power & R&D Labs" };
-    }
-    const parsed = JSON.parse(raw);
-    return {
-      name: parsed.name || "Arvind Kulkarni",
-      email: parsed.email || "arvind.kulkarni@apexpower.in",
-      organization: parsed.organization || "Apex Power & R&D Labs",
-    };
-  } catch {
-    return { name: "Arvind Kulkarni", email: "arvind.kulkarni@apexpower.in", organization: "Apex Power & R&D Labs" };
-  }
-}
 
 export function AccountShell({
   title,
@@ -57,22 +38,20 @@ export function AccountShell({
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const userSummary = useStoredProfileName();
+  const { user, logout } = useCustomerAuth();
 
-  const initials = userSummary.name
+  const displayName = user?.full_name || user?.email?.split("@")[0] || "Customer";
+  const displayOrg = user?.company_name || user?.email || "LOVOKIT Buyer";
+  const initials = displayName
     .split(" ")
     .map((part: string) => part[0])
     .join("")
     .slice(0, 2)
     .toUpperCase();
 
-  const handleLogout = () => {
-    try {
-      localStorage.removeItem("lovokit_user_v1");
-    } catch {
-      // Ignore storage error
-    }
-    router.push("/auth/signin");
+  const handleLogout = async () => {
+    await logout();
+    router.replace("/auth/signin");
   };
 
   return (
@@ -100,7 +79,7 @@ export function AccountShell({
                 href="/auth/signin"
                 className="rounded-full border border-[#EAEAEA] bg-white px-4 py-2 text-xs font-semibold text-[#111111] transition hover:border-[#111111]"
               >
-                Switch Account
+                Account Options
               </Link>
             </div>
           </div>
@@ -109,25 +88,33 @@ export function AccountShell({
 
       <section className="py-10 lg:py-14">
         <div className="container-shell grid grid-cols-1 gap-8 lg:grid-cols-12">
-          {/* Sidebar */}
           <aside className="lg:col-span-3 space-y-4">
             <div className="rounded-3xl border border-[#EAEAEA] bg-[#F7F7F5] p-5">
               <div className="flex items-center gap-3.5">
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#111111] font-mono text-sm font-bold text-[#F5B900]">
-                  {initials || "LK"}
-                </div>
+                {user?.avatar_url ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={user.avatar_url}
+                    alt={displayName}
+                    className="h-12 w-12 shrink-0 rounded-full border border-[#EAEAEA] object-cover"
+                  />
+                ) : (
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#111111] font-mono text-sm font-bold text-[#F5B900]">
+                    {initials || "LK"}
+                  </div>
+                )}
                 <div className="min-w-0">
                   <p className="truncate text-sm font-bold text-[#111111]">
-                    {userSummary.name}
+                    {displayName}
                   </p>
-                  <p className="truncate text-xs text-[#777777]">
-                    {userSummary.organization}
-                  </p>
+                  <p className="truncate text-xs text-[#777777]">{displayOrg}</p>
                 </div>
               </div>
               <div className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-[#EAEAEA] bg-white px-3 py-1 text-[11px] font-medium text-[#111111]">
                 <ShieldCheck className="h-3.5 w-3.5 text-[#F5B900]" />
-                Verified B2B &amp; Lab Account
+                {user?.customer_number
+                  ? `Customer ${user.customer_number}`
+                  : "Verified Google Account"}
               </div>
             </div>
 
@@ -168,7 +155,6 @@ export function AccountShell({
             </nav>
           </aside>
 
-          {/* Main Dashboard Area */}
           <div className="lg:col-span-9">{children}</div>
         </div>
       </section>

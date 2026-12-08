@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   CheckCircle2,
   Download,
@@ -14,6 +14,7 @@ import {
   Plus,
   ShieldCheck,
   ShoppingBag,
+  Star,
   Truck,
   X,
   ZoomIn,
@@ -21,6 +22,7 @@ import {
 } from "lucide-react";
 import type { CatalogProduct } from "@/lib/types/catalog";
 import { calculateDiscountPercent, cn, formatINR } from "@/lib/utils";
+import { useCustomerAuth } from "@/components/auth/CustomerAuthProvider";
 import { useCart } from "@/components/cart/CartProvider";
 import { useWishlist } from "@/components/wishlist/WishlistProvider";
 
@@ -28,10 +30,25 @@ interface ProductDetailClientProps {
   product: CatalogProduct;
 }
 
-type TabKey = "overview" | "specifications" | "applications" | "downloads";
+type TabKey =
+  | "overview"
+  | "specifications"
+  | "applications"
+  | "downloads"
+  | "reviews";
+
+interface LiveProductReview {
+  id: string;
+  full_name: string;
+  rating: number;
+  message: string;
+  created_at: string;
+  replies?: { id: string; reply: string; created_at: string }[];
+}
 
 export function ProductDetailClient({ product }: ProductDetailClientProps) {
   const router = useRouter();
+  const { user } = useCustomerAuth();
   const { addItem } = useCart();
   const { isWishlisted, toggleWishlist } = useWishlist();
 
@@ -39,6 +56,64 @@ export function ProductDetailClient({ product }: ProductDetailClientProps) {
   const [zoomOpen, setZoomOpen] = useState(false);
   const [quantity, setQuantity] = useState(1);
   const [activeTab, setActiveTab] = useState<TabKey>("specifications");
+
+  const [reviews, setReviews] = useState<LiveProductReview[]>([]);
+  const [revNameDraft, setRevNameDraft] = useState<string | null>(null);
+  const [revEmailDraft, setRevEmailDraft] = useState<string | null>(null);
+  const [revRating, setRevRating] = useState(5);
+  const [revMessage, setRevMessage] = useState("");
+  const [revBusy, setRevBusy] = useState(false);
+  const [revNotice, setRevNotice] = useState("");
+  const [revError, setRevError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    fetch(`/api/reviews?productId=${encodeURIComponent(product.id)}`, {
+      cache: "no-store",
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { reviews?: LiveProductReview[] } | null) => {
+        if (active && Array.isArray(d?.reviews)) setReviews(d.reviews);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [product.id]);
+
+  const handleSubmitReview = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (revBusy) return;
+    setRevBusy(true);
+    setRevError("");
+    setRevNotice("");
+    try {
+      const res = await fetch("/api/reviews", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          productId: product.id,
+          name: (revNameDraft ?? user?.full_name ?? "").trim(),
+          email: (revEmailDraft ?? user?.email ?? "").trim(),
+          rating: revRating,
+          message: revMessage.trim(),
+        }),
+      });
+      const data = (await res.json()) as { error?: string; message?: string };
+      if (!res.ok) {
+        setRevError(data.error || "Could not submit review.");
+      } else {
+        setRevMessage("");
+        setRevNotice(
+          data.message || "Review submitted and queued for moderation."
+        );
+      }
+    } catch {
+      setRevError("Network error submitting review.");
+    } finally {
+      setRevBusy(false);
+    }
+  };
 
   const wishlisted = isWishlisted(product.id);
   const discount = calculateDiscountPercent(product.price, product.compareAtPrice);
@@ -357,6 +432,7 @@ export function ProductDetailClient({ product }: ProductDetailClientProps) {
               { key: "overview", label: "Overview & Key Features" },
               { key: "applications", label: "Applications & Description" },
               { key: "downloads", label: "Datasheets & Downloads" },
+              { key: "reviews", label: `Customer Reviews (${reviews.length})` },
             ] as { key: TabKey; label: string }[]
           ).map((tab) => (
             <button
@@ -485,15 +561,148 @@ export function ProductDetailClient({ product }: ProductDetailClientProps) {
                       </p>
                     </div>
                   </div>
-                  <Link
-                    href={`/contact?enquiry=datasheet&model=${encodeURIComponent(product.modelNumber || product.name)}`}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-[#111111] bg-white px-4 py-2 text-xs font-semibold text-[#111111] transition hover:bg-[#111111] hover:text-white"
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                    Request PDF
-                  </Link>
+                  {doc.url && doc.url.startsWith("http") ? (
+                    <a
+                      href={doc.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-[#111111] bg-white px-4 py-2 text-xs font-semibold text-[#111111] transition hover:bg-[#111111] hover:text-white"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      Download PDF
+                    </a>
+                  ) : (
+                    <Link
+                      href={`/contact?enquiry=datasheet&model=${encodeURIComponent(product.modelNumber || product.name)}`}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-[#111111] bg-white px-4 py-2 text-xs font-semibold text-[#111111] transition hover:bg-[#111111] hover:text-white"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      Request PDF
+                    </Link>
+                  )}
                 </div>
               ))}
+            </div>
+          )}
+
+          {activeTab === "reviews" && (
+            <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+              <div className="space-y-4 lg:col-span-7">
+                {reviews.length === 0 ? (
+                  <div className="rounded-2xl border border-[#EAEAEA] bg-[#F7F7F5] p-6 text-sm text-[#777777]">
+                    No verified reviews published for this instrument yet.
+                  </div>
+                ) : (
+                  reviews.map((rev) => (
+                    <div
+                      key={rev.id}
+                      className="rounded-2xl border border-[#EAEAEA] bg-white p-5 space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-sm font-bold text-[#111111]">
+                          {rev.full_name}
+                        </p>
+                        <div className="flex items-center gap-0.5">
+                          {Array.from({ length: 5 }).map((_, i) => (
+                            <Star
+                              key={i}
+                              className={cn(
+                                "h-3.5 w-3.5",
+                                i < rev.rating
+                                  ? "fill-[#F5B900] text-[#F5B900]"
+                                  : "text-[#EAEAEA]"
+                              )}
+                            />
+                          ))}
+                        </div>
+                      </div>
+                      <p className="text-xs leading-relaxed text-[#444444]">
+                        {rev.message}
+                      </p>
+                      <p className="font-mono text-[10px] text-[#777777]">
+                        {new Date(rev.created_at).toLocaleDateString("en-IN")}
+                      </p>
+                      {(rev.replies ?? []).map((rep) => (
+                        <div
+                          key={rep.id}
+                          className="mt-2 rounded-xl border border-[#EAEAEA] bg-[#F7F7F5] p-3 text-xs text-[#111111]"
+                        >
+                          <span className="font-bold">LOVOKIT Reply: </span>
+                          {rep.reply}
+                        </div>
+                      ))}
+                    </div>
+                  ))
+                )}
+              </div>
+
+              <form
+                onSubmit={handleSubmitReview}
+                className="rounded-2xl border border-[#EAEAEA] bg-[#F7F7F5] p-6 space-y-4 lg:col-span-5"
+              >
+                <h3 className="text-sm font-bold text-[#111111]">
+                  Write an Engineering Review
+                </h3>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <input
+                    required
+                    type="text"
+                    value={revNameDraft ?? user?.full_name ?? ""}
+                    onChange={(e) => setRevNameDraft(e.target.value)}
+                    placeholder="Your Name *"
+                    className="h-10 rounded-xl border border-[#EAEAEA] bg-white px-3 text-xs"
+                  />
+                  <input
+                    required
+                    type="email"
+                    value={revEmailDraft ?? user?.email ?? ""}
+                    onChange={(e) => setRevEmailDraft(e.target.value)}
+                    placeholder="Email *"
+                    className="h-10 rounded-xl border border-[#EAEAEA] bg-white px-3 text-xs"
+                  />
+                </div>
+                <div className="flex items-center gap-2 text-xs">
+                  <span className="font-semibold text-[#111111]">Rating:</span>
+                  {[1, 2, 3, 4, 5].map((starVal) => (
+                    <button
+                      key={starVal}
+                      type="button"
+                      onClick={() => setRevRating(starVal)}
+                      aria-label={`Rate ${starVal} stars`}
+                    >
+                      <Star
+                        className={cn(
+                          "h-4 w-4",
+                          starVal <= revRating
+                            ? "fill-[#F5B900] text-[#F5B900]"
+                            : "text-[#CCCCCC]"
+                        )}
+                      />
+                    </button>
+                  ))}
+                </div>
+                <textarea
+                  required
+                  rows={3}
+                  value={revMessage}
+                  onChange={(e) => setRevMessage(e.target.value)}
+                  placeholder="Share lab performance, build quality, or measurement notes..."
+                  className="w-full rounded-xl border border-[#EAEAEA] bg-white p-3 text-xs"
+                />
+                {revError && <p className="text-xs text-red-700">{revError}</p>}
+                {revNotice && (
+                  <p className="text-xs font-semibold text-emerald-700">
+                    {revNotice}
+                  </p>
+                )}
+                <button
+                  type="submit"
+                  disabled={revBusy}
+                  className="h-10 w-full rounded-full bg-[#F5B900] text-xs font-bold text-[#111111] hover:bg-[#e3ab00] disabled:opacity-60"
+                >
+                  {revBusy ? "Submitting..." : "Submit Review"}
+                </button>
+              </form>
             </div>
           )}
         </div>

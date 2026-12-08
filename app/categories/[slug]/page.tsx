@@ -47,7 +47,10 @@ export default async function CategoryDetailPage({
     getAllBrands(),
   ]);
 
-  const products = allProducts.filter((p) => p.category?.id === category.id);
+  const categoryIdSet = new Set(category.mergedCategoryIds ?? [category.id]);
+  const products = allProducts.filter(
+    (p) => p.category && categoryIdSet.has(p.category.id)
+  );
   const featuredInCat = products.filter((p) => p.isFeatured || p.isBestSeller).slice(0, 2);
   const relevantBrandIds = new Set(
     products.map((p) => p.brand?.id).filter((id): id is string => Boolean(id))

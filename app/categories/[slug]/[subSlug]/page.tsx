@@ -89,12 +89,13 @@ export default async function SubcategoryPage({
 
   const relatedSubcategories = [...siblingSubs, ...otherSubs].slice(0, 4);
 
+  const catIdSet = new Set(category.mergedCategoryIds ?? [category.id]);
   // Related products from same parent category outside this subcategory
   const relatedProducts = allProducts
     .filter(
       (p) =>
         p.subcategory?.id !== subcategory.id &&
-        (p.category?.id === category.id || p.isFeatured)
+        ((p.category && catIdSet.has(p.category.id)) || p.isFeatured)
     )
     .slice(0, 4);
 

@@ -3,99 +3,93 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useState } from "react";
-import { ArrowLeft, CheckCircle2, CreditCard, FileText, MapPin, PackageCheck, Truck } from "lucide-react";
+import { useEffect, useState } from "react";
+import {
+  ArrowLeft,
+  CheckCircle2,
+  CreditCard,
+  FileText,
+  Lock,
+  MapPin,
+  PackageCheck,
+  Truck,
+} from "lucide-react";
 import { Breadcrumbs } from "@/components/ui/Breadcrumbs";
-import { DEMO_PRODUCTS } from "@/lib/data/demo-catalog";
 import { formatINR } from "@/lib/utils";
 
-interface DetailedOrder {
-  orderNumber: string;
-  createdAt: string;
-  status: string;
-  paymentStatus: string;
-  paymentMethod: string;
-  shippingAddress: string;
-  billingAddress: string;
-  gstin?: string;
-  items: {
-    productId: string;
-    slug: string;
-    name: string;
-    modelNumber?: string | null;
-    brandName?: string | null;
-    imageUrl?: string | null;
-    price: number;
-    quantity: number;
-  }[];
-  subtotal: number;
-  gstAmount: number;
-  grandTotal: number;
-}
-
-function loadOrder(orderId: string): DetailedOrder {
-  const fallbackProd = DEMO_PRODUCTS[0];
-  const sub = fallbackProd.price ?? 46900;
-  const gst = Math.round(sub * 0.18);
-  const fallback: DetailedOrder = {
-    orderNumber: orderId,
-    createdAt: "2026-12-03T10:15:00Z",
-    status: "In Transit",
-    paymentStatus: "Paid (Razorpay)",
-    paymentMethod: "Razorpay Corporate UPI / Card",
-    shippingAddress: "Plot 42, Electronics Estate, MIDC Bhosari, Pune, Maharashtra - 411026",
-    billingAddress: "Apex Power & R&D Labs Pvt. Ltd., Baner Road, Pune - 411045",
-    gstin: "27AABCU9603R1ZM",
-    items: [
-      {
-        productId: fallbackProd.id,
-        slug: fallbackProd.slug,
-        name: fallbackProd.name,
-        modelNumber: fallbackProd.modelNumber,
-        brandName: fallbackProd.brand?.name,
-        imageUrl: fallbackProd.images[0],
-        price: sub,
-        quantity: 1,
-      },
-    ],
-    subtotal: sub,
-    gstAmount: gst,
-    grandTotal: sub + gst,
-  };
-
-  if (typeof window === "undefined") return fallback;
-  try {
-    const raw = window.localStorage.getItem("lovokit_orders_v1");
-    if (!raw) return fallback;
-    const list = JSON.parse(raw);
-    if (!Array.isArray(list)) return fallback;
-    const found = list.find((o) => o.orderNumber === orderId);
-    if (!found) return fallback;
-    return {
-      orderNumber: found.orderNumber,
-      createdAt: found.createdAt,
-      status: found.status || "Confirmed",
-      paymentStatus: found.paymentStatus || "Paid",
-      paymentMethod: found.paymentMethod || "Razorpay",
-      shippingAddress: found.shippingAddress
-        ? `${found.shippingAddress.address}, ${found.shippingAddress.city}, ${found.shippingAddress.state} - ${found.shippingAddress.pinCode}`
-        : fallback.shippingAddress,
-      billingAddress: found.billing?.address || fallback.billingAddress,
-      gstin: found.billing?.gstin || undefined,
-      items: found.items || fallback.items,
-      subtotal: found.subtotal ?? sub,
-      gstAmount: found.gstAmount ?? gst,
-      grandTotal: found.grandTotal ?? sub + gst,
-    };
-  } catch {
-    return fallback;
-  }
+interface LookupOrderResponse {
+  found: boolean;
+  authorized?: boolean;
+  order?: {
+    order_number: string;
+    created_at: string;
+    status: string;
+    payment_status: string;
+    payment_method: string;
+    subtotal_amount?: number;
+    tax_amount?: number;
+    total_amount: number;
+    gst_number?: string | null;
+    company_name?: string | null;
+    shipping_address?: Record<string, unknown>;
+    destination?: string;
+    items?: {
+      productId?: string;
+      product_id?: string;
+      slug?: string;
+      name?: string;
+      price?: number;
+      quantity?: number;
+      image?: string;
+    }[];
+  } | null;
 }
 
 export default function OrderDetailPage() {
   const params = useParams<{ id: string }>();
-  const orderId = decodeURIComponent(params.id || "LVK-2026-8412");
-  const [order] = useState(() => loadOrder(orderId));
+  const orderId = decodeURIComponent(params.id || "");
+  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<LookupOrderResponse | null>(null);
+
+  useEffect(() => {
+    if (!orderId) return;
+    let active = true;
+    fetch(`/api/orders/lookup?order=${encodeURIComponent(orderId)}`, {
+      cache: "no-store",
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((res: LookupOrderResponse | null) => {
+        if (active) setData(res);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [orderId]);
+
+  const order = data?.order ?? null;
+  const addrObj = (order?.shipping_address || {}) as Record<string, unknown>;
+  const shippingStr =
+    [
+      addrObj.fullName,
+      addrObj.addressLine1,
+      addrObj.addressLine2,
+      addrObj.city,
+      addrObj.state,
+      addrObj.pincode,
+    ]
+      .filter(Boolean)
+      .join(", ") ||
+    order?.destination ||
+    "On file";
+
+  const items = Array.isArray(order?.items) ? order.items : [];
+  const total = Number(order?.total_amount || 0);
+  const gst = Number(order?.tax_amount || Math.round(total - total / 1.18));
+  const sub = Number(order?.subtotal_amount || total - gst);
 
   return (
     <div className="bg-white">
@@ -105,32 +99,36 @@ export default function OrderDetailPage() {
             items={[
               { label: "Account", href: "/account" },
               { label: "My Orders", href: "/account/orders" },
-              { label: order.orderNumber },
+              { label: order?.order_number || orderId },
             ]}
           />
           <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
             <div>
               <div className="flex flex-wrap items-center gap-3">
                 <h1 className="font-mono text-2xl font-bold text-[#111111] sm:text-3xl">
-                  Order {order.orderNumber}
+                  Order {order?.order_number || orderId}
                 </h1>
-                <span className="rounded-full bg-[#F5B900] px-3 py-1 font-mono text-xs font-bold text-[#111111]">
-                  {order.status}
-                </span>
+                {order && (
+                  <span className="rounded-full bg-[#F5B900] px-3 py-1 font-mono text-xs font-bold uppercase text-[#111111]">
+                    {order.status}
+                  </span>
+                )}
               </div>
-              <p className="mt-1 text-sm text-[#777777]">
-                Placed{" "}
-                {new Date(order.createdAt).toLocaleDateString("en-IN", {
-                  day: "2-digit",
-                  month: "short",
-                  year: "numeric",
-                })}{" "}
-                · {order.paymentStatus}
-              </p>
+              {order && (
+                <p className="mt-1 text-sm text-[#777777]">
+                  Placed{" "}
+                  {new Date(order.created_at).toLocaleDateString("en-IN", {
+                    day: "2-digit",
+                    month: "short",
+                    year: "numeric",
+                  })}{" "}
+                  · Payment: {order.payment_status}
+                </p>
+              )}
             </div>
             <div className="flex items-center gap-2.5">
               <Link
-                href={`/orders/track?order=${encodeURIComponent(order.orderNumber)}`}
+                href={`/orders/track?order=${encodeURIComponent(order?.order_number || orderId)}`}
                 className="rounded-full bg-[#F5B900] px-5 py-2.5 text-xs font-semibold text-[#111111]"
               >
                 Track Shipment
@@ -148,119 +146,169 @@ export default function OrderDetailPage() {
       </section>
 
       <section className="py-10 lg:py-14">
-        <div className="container-shell grid grid-cols-1 gap-8 lg:grid-cols-12">
-          <div className="lg:col-span-8 space-y-6">
-            {/* Items */}
-            <div className="rounded-3xl border border-[#EAEAEA] bg-white p-6 sm:p-8">
-              <h2 className="text-base font-bold text-[#111111]">Ordered Instruments</h2>
-              <div className="mt-4 divide-y divide-[#EAEAEA]">
-                {order.items.map((item) => (
-                  <div
-                    key={item.productId}
-                    className="flex flex-col gap-4 py-4 sm:flex-row sm:items-center sm:justify-between"
-                  >
-                    <div className="flex items-center gap-4">
-                      <div className="relative h-16 w-16 shrink-0 rounded-xl border border-[#EAEAEA] bg-[#F7F7F5]">
-                        {item.imageUrl && (
-                          <Image
-                            src={item.imageUrl}
-                            alt={item.name}
-                            fill
-                            sizes="64px"
-                            className="object-contain p-1.5"
-                          />
-                        )}
-                      </div>
-                      <div>
-                        <p className="font-mono text-[11px] text-[#777777]">
-                          {[item.brandName, item.modelNumber].filter(Boolean).join(" · ")}
-                        </p>
-                        <Link
-                          href={`/products/${item.slug}`}
-                          className="text-sm font-semibold text-[#111111] hover:underline"
+        <div className="container-shell">
+          {loading ? (
+            <div className="rounded-3xl border border-[#EAEAEA] bg-[#F7F7F5] p-12 text-center text-sm text-[#777777]">
+              Loading live order record from Supabase...
+            </div>
+          ) : !data?.found || !order ? (
+            <div className="mx-auto max-w-lg rounded-3xl border border-[#EAEAEA] bg-[#F7F7F5] p-10 text-center space-y-3">
+              <h2 className="text-lg font-bold text-[#111111]">
+                Order Not Found
+              </h2>
+              <p className="text-xs text-[#777777]">
+                No Supabase order matched reference{" "}
+                <span className="font-mono font-semibold text-[#111111]">
+                  {orderId}
+                </span>
+                .
+              </p>
+              <Link
+                href="/account/orders"
+                className="inline-flex rounded-full bg-[#F5B900] px-5 py-2.5 text-xs font-bold text-[#111111]"
+              >
+                View My Orders
+              </Link>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+              <div className="lg:col-span-8 space-y-6">
+                {!data.authorized && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-[#EAEAEA] bg-[#F7F7F5] p-5 text-xs">
+                    <span className="flex items-center gap-2 font-medium text-[#111111]">
+                      <Lock className="h-4 w-4" />
+                      Sign in with Google as the ordering customer to view full line
+                      items and GST billing details.
+                    </span>
+                    <Link
+                      href={`/auth/signin?next=${encodeURIComponent(`/orders/${orderId}`)}`}
+                      className="rounded-full bg-[#F5B900] px-4 py-2 font-bold text-[#111111]"
+                    >
+                      Sign In
+                    </Link>
+                  </div>
+                )}
+
+                {items.length > 0 && (
+                  <div className="rounded-3xl border border-[#EAEAEA] bg-white p-6 sm:p-8">
+                    <h2 className="text-base font-bold text-[#111111]">
+                      Ordered Instruments
+                    </h2>
+                    <div className="mt-4 divide-y divide-[#EAEAEA]">
+                      {items.map((item, idx) => (
+                        <div
+                          key={`${item.productId || item.product_id || idx}`}
+                          className="flex flex-col gap-4 py-4 sm:flex-row sm:items-center sm:justify-between"
                         >
-                          {item.name}
-                        </Link>
-                        <p className="mt-0.5 text-xs text-[#777777]">
-                          Qty: {item.quantity} × {formatINR(item.price)}
-                        </p>
-                      </div>
+                          <div className="flex items-center gap-4">
+                            <div className="relative h-16 w-16 shrink-0 rounded-xl border border-[#EAEAEA] bg-[#F7F7F5]">
+                              {item.image && (
+                                <Image
+                                  src={item.image}
+                                  alt={item.name || "Product"}
+                                  fill
+                                  sizes="64px"
+                                  className="object-contain p-1.5"
+                                />
+                              )}
+                            </div>
+                            <div>
+                              <Link
+                                href={
+                                  item.slug ? `/products/${item.slug}` : "/shop"
+                                }
+                                className="text-sm font-semibold text-[#111111] hover:underline"
+                              >
+                                {item.name || "Instrument"}
+                              </Link>
+                              <p className="mt-0.5 text-xs text-[#777777]">
+                                Qty: {item.quantity || 1} ×{" "}
+                                {formatINR(Number(item.price || 0))}
+                              </p>
+                            </div>
+                          </div>
+                          <p className="font-mono text-sm font-bold text-[#111111]">
+                            {formatINR(
+                              Number(item.price || 0) * Number(item.quantity || 1)
+                            )}
+                          </p>
+                        </div>
+                      ))}
                     </div>
-                    <p className="font-mono text-sm font-bold text-[#111111]">
-                      {formatINR(item.price * item.quantity)}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                  <div className="rounded-3xl border border-[#EAEAEA] bg-[#F7F7F5] p-6">
+                    <h3 className="flex items-center gap-2 text-sm font-bold text-[#111111]">
+                      <MapPin className="h-4 w-4" />
+                      Shipping Destination
+                    </h3>
+                    <p className="mt-3 text-xs leading-relaxed text-[#777777]">
+                      {shippingStr}
                     </p>
                   </div>
-                ))}
+                  <div className="rounded-3xl border border-[#EAEAEA] bg-[#F7F7F5] p-6">
+                    <h3 className="flex items-center gap-2 text-sm font-bold text-[#111111]">
+                      <FileText className="h-4 w-4" />
+                      Billing &amp; GST Details
+                    </h3>
+                    <p className="mt-3 text-xs leading-relaxed text-[#777777]">
+                      {order.company_name || "Standard Customer Invoice"}
+                    </p>
+                    {order.gst_number && (
+                      <p className="mt-2 font-mono text-xs font-semibold text-[#111111]">
+                        GSTIN: {order.gst_number}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div className="lg:col-span-4 space-y-5">
+                <div className="rounded-3xl border border-[#EAEAEA] bg-[#F7F7F5] p-6 sm:p-7">
+                  <h2 className="text-base font-bold text-[#111111]">
+                    Payment &amp; GST Summary
+                  </h2>
+                  <dl className="mt-4 space-y-2.5 text-sm">
+                    <div className="flex justify-between text-[#777777]">
+                      <dt>Taxable Value</dt>
+                      <dd className="font-mono font-semibold text-[#111111]">
+                        {formatINR(sub)}
+                      </dd>
+                    </div>
+                    <div className="flex justify-between text-[#777777]">
+                      <dt>GST (18%)</dt>
+                      <dd className="font-mono font-semibold text-[#111111]">
+                        {formatINR(gst)}
+                      </dd>
+                    </div>
+                    <div className="flex justify-between border-t border-[#EAEAEA] pt-3 font-bold text-[#111111]">
+                      <dt>Order Total</dt>
+                      <dd className="font-mono text-lg">{formatINR(total)}</dd>
+                    </div>
+                  </dl>
+
+                  <div className="mt-5 space-y-2.5 border-t border-[#EAEAEA] pt-4 text-xs">
+                    <p className="flex items-center gap-2 text-[#111111]">
+                      <CreditCard className="h-4 w-4" />{" "}
+                      {String(order.payment_method || "Razorpay").toUpperCase()}
+                    </p>
+                    <p className="flex items-center gap-2 text-[#111111]">
+                      <PackageCheck className="h-4 w-4" /> Serial QC Verification
+                    </p>
+                    <p className="flex items-center gap-2 text-[#111111]">
+                      <Truck className="h-4 w-4" /> Insured Courier Dispatch
+                    </p>
+                    <p className="flex items-center gap-2 text-[#111111]">
+                      <CheckCircle2 className="h-4 w-4 text-[#F5B900]" /> GST
+                      Invoicing Enabled
+                    </p>
+                  </div>
+                </div>
               </div>
             </div>
-
-            {/* Shipping, Billing & Timeline */}
-            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-              <div className="rounded-3xl border border-[#EAEAEA] bg-[#F7F7F5] p-6">
-                <h3 className="flex items-center gap-2 text-sm font-bold text-[#111111]">
-                  <MapPin className="h-4 w-4" />
-                  Shipping Address
-                </h3>
-                <p className="mt-3 text-xs leading-relaxed text-[#777777]">
-                  {order.shippingAddress}
-                </p>
-              </div>
-              <div className="rounded-3xl border border-[#EAEAEA] bg-[#F7F7F5] p-6">
-                <h3 className="flex items-center gap-2 text-sm font-bold text-[#111111]">
-                  <FileText className="h-4 w-4" />
-                  Billing &amp; GST Details
-                </h3>
-                <p className="mt-3 text-xs leading-relaxed text-[#777777]">
-                  {order.billingAddress}
-                </p>
-                {order.gstin && (
-                  <p className="mt-2 font-mono text-xs font-semibold text-[#111111]">
-                    GSTIN: {order.gstin}
-                  </p>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* Payment & Summary Sidebar */}
-          <div className="lg:col-span-4 space-y-5">
-            <div className="rounded-3xl border border-[#EAEAEA] bg-[#F7F7F5] p-6 sm:p-7">
-              <h2 className="text-base font-bold text-[#111111]">Payment &amp; GST Summary</h2>
-              <dl className="mt-4 space-y-2.5 text-sm">
-                <div className="flex justify-between text-[#777777]">
-                  <dt>Taxable Value</dt>
-                  <dd className="font-mono font-semibold text-[#111111]">
-                    {formatINR(order.subtotal)}
-                  </dd>
-                </div>
-                <div className="flex justify-between text-[#777777]">
-                  <dt>GST (18%)</dt>
-                  <dd className="font-mono font-semibold text-[#111111]">
-                    {formatINR(order.gstAmount)}
-                  </dd>
-                </div>
-                <div className="flex justify-between border-t border-[#EAEAEA] pt-3 font-bold text-[#111111]">
-                  <dt>Total Paid</dt>
-                  <dd className="font-mono text-lg">{formatINR(order.grandTotal)}</dd>
-                </div>
-              </dl>
-
-              <div className="mt-5 space-y-2.5 border-t border-[#EAEAEA] pt-4 text-xs">
-                <p className="flex items-center gap-2 text-[#111111]">
-                  <CreditCard className="h-4 w-4" /> {order.paymentMethod}
-                </p>
-                <p className="flex items-center gap-2 text-[#111111]">
-                  <PackageCheck className="h-4 w-4" /> Serial QC Passed
-                </p>
-                <p className="flex items-center gap-2 text-[#111111]">
-                  <Truck className="h-4 w-4" /> Insured Courier Express
-                </p>
-                <p className="flex items-center gap-2 text-[#111111]">
-                  <CheckCircle2 className="h-4 w-4 text-[#F5B900]" /> GST Tax Invoice Ready
-                </p>
-              </div>
-            </div>
-          </div>
+          )}
         </div>
       </section>
     </div>

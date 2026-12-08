@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -23,12 +23,14 @@ import type {
   CatalogCategory,
   CatalogProduct,
 } from "@/lib/types/catalog";
+import { useCustomerAuth } from "@/components/auth/CustomerAuthProvider";
 import { useCart } from "@/components/cart/CartProvider";
 import { useWishlist } from "@/components/wishlist/WishlistProvider";
 import { cn, formatINR } from "@/lib/utils";
 
 interface SiteHeaderProps {
   categories: CatalogCategory[];
+  rawCategories?: CatalogCategory[];
   brands: CatalogBrand[];
   products?: CatalogProduct[];
 }
@@ -44,11 +46,13 @@ const STATIC_NAV_LINKS = [
 
 export function SiteHeader({
   categories,
+  rawCategories = categories,
   brands,
   products = [],
 }: SiteHeaderProps) {
   const pathname = usePathname();
   const router = useRouter();
+  const { user: customerUser } = useCustomerAuth();
   const { totalItems, openCart } = useCart();
   const { count: wishlistCount } = useWishlist();
 
@@ -57,6 +61,10 @@ export function SiteHeader({
   const [activeCategoryId, setActiveCategoryId] = useState<string | null>(
     categories[0]?.id ?? null
   );
+  const [hoveredSubcategoryId, setHoveredSubcategoryId] = useState<string | null>(
+    null
+  );
+  const [hoveredProductId, setHoveredProductId] = useState<string | null>(null);
   const [activeBrandId, setActiveBrandId] = useState<string | null>(
     brands[0]?.id ?? null
   );
@@ -94,12 +102,55 @@ export function SiteHeader({
 
   const activeCategory =
     categories.find((c) => c.id === activeCategoryId) ?? categories[0] ?? null;
+
+  const activeSubcategories = activeCategory?.subcategories ?? [];
+  const hoveredSubcategory =
+    activeSubcategories.find((s) => s.id === hoveredSubcategoryId) ?? null;
+
+  const activeCategoryDirectProducts = useMemo(() => {
+    if (!activeCategory) return [];
+    const catIdSet = new Set(
+      activeCategory.mergedCategoryIds ?? [activeCategory.id]
+    );
+    return products
+      .filter((p) => p.category && catIdSet.has(p.category.id))
+      .slice(0, 8);
+  }, [activeCategory, products]);
+
+  const hoveredSubProducts = useMemo(() => {
+    if (!hoveredSubcategory) return [];
+    return products
+      .filter((p) => p.subcategory?.id === hoveredSubcategory.id)
+      .slice(0, 3);
+  }, [hoveredSubcategory, products]);
+
+  const hoveredDirectProduct =
+    activeCategoryDirectProducts.find((p) => p.id === hoveredProductId) ?? null;
+
   const activeBrand =
     brands.find((b) => b.id === activeBrandId) ?? brands[0] ?? null;
 
-  const activeBrandProducts = activeBrand
-    ? products.filter((p) => p.brand?.id === activeBrand.id).slice(0, 3)
-    : [];
+  const activeBrandCategories = useMemo(() => {
+    if (!activeBrand) return [];
+    return rawCategories
+      .filter(
+        (cat) =>
+          (cat.brandIds ?? []).includes(activeBrand.id) &&
+          !(cat.slug === "discontinued-products" && (cat.productCount ?? 0) === 0)
+      )
+      .sort((a, b) => (b.productCount ?? 0) - (a.productCount ?? 0));
+  }, [activeBrand, rawCategories]);
+
+  const activeBrandProducts = useMemo(() => {
+    if (!activeBrand) return [];
+    return products.filter((p) => p.brand?.id === activeBrand.id).slice(0, 4);
+  }, [activeBrand, products]);
+
+  const handleSelectCategory = (id: string) => {
+    setActiveCategoryId(id);
+    setHoveredSubcategoryId(null);
+    setHoveredProductId(null);
+  };
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -111,6 +162,36 @@ export function SiteHeader({
     router.push(`/search?q=${encodeURIComponent(trimmed)}`);
   };
 
+  // Column 3 Dynamic Preview Resolution for Categories Menu
+  const previewTitle =
+    hoveredSubcategory?.name ??
+    hoveredDirectProduct?.name ??
+    activeCategory?.name ??
+    "";
+  const previewDescription =
+    hoveredSubcategory?.description ??
+    hoveredDirectProduct?.shortDescription ??
+    activeCategory?.description ??
+    "";
+  const previewImage =
+    hoveredSubcategory?.imageUrl ||
+    hoveredDirectProduct?.images[0] ||
+    activeCategory?.imageUrl ||
+    "/images/prod-oscilloscope-owon.jpg";
+  const previewCount = hoveredSubcategory
+    ? hoveredSubcategory.productCount ?? hoveredSubProducts.length
+    : activeCategory?.productCount ?? 0;
+  const previewHref = hoveredSubcategory
+    ? `/categories/${activeCategory?.slug}/${hoveredSubcategory.slug}`
+    : hoveredDirectProduct
+      ? `/products/${hoveredDirectProduct.slug}`
+      : `/categories/${activeCategory?.slug ?? ""}`;
+  const previewCta = hoveredSubcategory
+    ? `Explore ${hoveredSubcategory.name}`
+    : hoveredDirectProduct
+      ? `View ${hoveredDirectProduct.modelNumber || hoveredDirectProduct.name}`
+      : `Explore ${activeCategory?.name ?? "Category"}`;
+
   return (
     <header
       ref={headerRef}
@@ -118,7 +199,7 @@ export function SiteHeader({
       className="sticky top-0 z-40 border-b border-[#EAEAEA] bg-white/95 backdrop-blur-md"
     >
       {/* Top Main Bar */}
-      <div className="container-shell flex h-16 lg:h-[72px] items-center justify-between gap-4">
+      <div className="container-shell flex h-16 lg:h-[68px] items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <button
             type="button"
@@ -158,11 +239,11 @@ export function SiteHeader({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search oscilloscopes, multimeters, model numbers, brands..."
-              className="h-11 w-full rounded-full border border-[#EAEAEA] bg-[#F7F7F5] pl-11 pr-24 text-sm text-[#111111] placeholder:text-[#777777] transition focus:border-[#111111] focus:bg-white focus:outline-none"
+              className="h-10 w-full rounded-full border border-[#EAEAEA] bg-[#F7F7F5] pl-11 pr-24 text-sm text-[#111111] placeholder:text-[#777777] transition focus:border-[#111111] focus:bg-white focus:outline-none"
             />
             <button
               type="submit"
-              className="absolute right-1.5 h-8 rounded-full bg-[#111111] px-4 text-xs font-semibold text-white transition hover:bg-[#F5B900] hover:text-[#111111]"
+              className="absolute right-1.5 h-7 rounded-full bg-[#111111] px-4 text-xs font-semibold text-white transition hover:bg-[#F5B900] hover:text-[#111111]"
             >
               Search
             </button>
@@ -172,17 +253,21 @@ export function SiteHeader({
         {/* Utility Icons */}
         <div className="flex items-center gap-1.5 sm:gap-2.5">
           <Link
-            href="/account"
-            className="inline-flex h-10 items-center gap-2 rounded-full border border-[#EAEAEA] px-3 sm:px-3.5 text-xs font-medium text-[#111111] transition hover:border-[#111111] hover:bg-[#F7F7F5]"
+            href={customerUser ? "/account" : "/auth/signin"}
+            className="inline-flex h-9 items-center gap-2 rounded-full border border-[#EAEAEA] px-3 text-xs font-medium text-[#111111] transition hover:border-[#111111] hover:bg-[#F7F7F5]"
             aria-label="Customer Account"
           >
             <User className="h-4 w-4" />
-            <span className="hidden xl:inline">Account</span>
+            <span className="hidden xl:inline">
+              {customerUser
+                ? customerUser.full_name.split(" ")[0] || "Account"
+                : "Sign In"}
+            </span>
           </Link>
 
           <Link
             href="/wishlist"
-            className="relative inline-flex h-10 w-10 sm:w-auto items-center justify-center gap-2 rounded-full border border-[#EAEAEA] sm:px-3.5 text-xs font-medium text-[#111111] transition hover:border-[#111111] hover:bg-[#F7F7F5]"
+            className="relative inline-flex h-9 w-9 sm:w-auto items-center justify-center gap-2 rounded-full border border-[#EAEAEA] sm:px-3 text-xs font-medium text-[#111111] transition hover:border-[#111111] hover:bg-[#F7F7F5]"
             aria-label="Wishlist"
           >
             <Heart className="h-4 w-4" />
@@ -197,7 +282,7 @@ export function SiteHeader({
           <button
             type="button"
             onClick={openCart}
-            className="relative inline-flex h-10 items-center gap-2 rounded-full bg-[#111111] px-3.5 sm:px-4 text-xs font-semibold text-white transition hover:bg-[#262626]"
+            className="relative inline-flex h-9 items-center gap-2 rounded-full bg-[#111111] px-3.5 text-xs font-semibold text-white transition hover:bg-[#262626]"
             aria-label="Open shopping cart"
           >
             <ShoppingBag className="h-4 w-4 text-[#F5B900]" />
@@ -211,7 +296,7 @@ export function SiteHeader({
 
       {/* Desktop Secondary Navigation + Mega Menu Triggers */}
       <div className="hidden lg:block border-t border-[#EAEAEA] bg-white">
-        <div className="container-shell flex h-12 items-center justify-between">
+        <div className="container-shell flex h-11 items-center justify-between">
           <div className="flex items-center gap-6">
             <button
               type="button"
@@ -220,7 +305,7 @@ export function SiteHeader({
               }
               onMouseEnter={() => setActiveMenu("categories")}
               className={cn(
-                "inline-flex h-8 items-center gap-2 rounded-full px-3.5 text-xs font-semibold transition",
+                "inline-flex h-7 items-center gap-2 rounded-full px-3 text-xs font-semibold transition",
                 activeMenu === "categories"
                   ? "bg-[#F5B900] text-[#111111]"
                   : "bg-[#111111] text-white hover:bg-[#262626]"
@@ -242,7 +327,7 @@ export function SiteHeader({
                 href="/shop"
                 onMouseEnter={() => setActiveMenu(null)}
                 className={cn(
-                  "relative py-3 text-sm font-medium transition-colors",
+                  "relative py-2.5 text-[13px] font-medium transition-colors",
                   pathname === "/shop"
                     ? "text-[#111111]"
                     : "text-[#777777] hover:text-[#111111]"
@@ -258,7 +343,7 @@ export function SiteHeader({
                 href="/categories"
                 onMouseEnter={() => setActiveMenu("categories")}
                 className={cn(
-                  "relative inline-flex items-center gap-1 py-3 text-sm font-medium transition-colors",
+                  "relative inline-flex items-center gap-1 py-2.5 text-[13px] font-medium transition-colors",
                   activeMenu === "categories" || pathname.startsWith("/categories")
                     ? "text-[#111111]"
                     : "text-[#777777] hover:text-[#111111]"
@@ -280,7 +365,7 @@ export function SiteHeader({
                 href="/brands"
                 onMouseEnter={() => setActiveMenu("brands")}
                 className={cn(
-                  "relative inline-flex items-center gap-1 py-3 text-sm font-medium transition-colors",
+                  "relative inline-flex items-center gap-1 py-2.5 text-[13px] font-medium transition-colors",
                   activeMenu === "brands" || pathname.startsWith("/brands")
                     ? "text-[#111111]"
                     : "text-[#777777] hover:text-[#111111]"
@@ -307,7 +392,7 @@ export function SiteHeader({
                     href={link.href}
                     onMouseEnter={() => setActiveMenu(null)}
                     className={cn(
-                      "relative py-3 text-sm font-medium transition-colors",
+                      "relative py-2.5 text-[13px] font-medium transition-colors",
                       isActive
                         ? "text-[#111111]"
                         : "text-[#777777] hover:text-[#111111]"
@@ -364,76 +449,76 @@ export function SiteHeader({
         </form>
       </div>
 
-      {/* DYNAMIC 3-SECTION CATEGORIES MEGA MENU */}
+      {/* COMPACT 3-COLUMN CATEGORIES MEGA MENU */}
       {activeMenu === "categories" && categories.length > 0 && (
-        <div className="hidden lg:block absolute inset-x-0 top-full border-b border-[#EAEAEA] bg-white shadow-[0_24px_60px_rgba(17,17,17,0.10)]">
-          <div className="container-shell py-7">
-            <div className="grid grid-cols-12 gap-7">
-              {/* LEFT: Main Categories with Thumbnails */}
-              <div className="col-span-4 border-r border-[#EAEAEA] pr-5">
-                <div className="mb-3 flex items-center justify-between px-2">
-                  <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#777777]">
-                    Equipment Categories
+        <div className="hidden lg:block absolute inset-x-0 top-full z-50 border-b border-[#EAEAEA] bg-white/98 shadow-[0_18px_45px_rgba(17,17,17,0.10)]">
+          <div className="mx-auto max-w-[1120px] px-6 py-4">
+            <div className="grid grid-cols-12 gap-5">
+              {/* COLUMN 1: Compact Deduplicated Categories */}
+              <div className="col-span-4 border-r border-[#EAEAEA] pr-4">
+                <div className="mb-2 flex items-center justify-between px-1.5">
+                  <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#777777]">
+                    Categories ({categories.length})
                   </p>
                   <Link
                     href="/categories"
-                    className="text-xs font-semibold text-[#111111] hover:underline"
+                    className="text-[11px] font-semibold text-[#111111] hover:underline"
                   >
                     View All →
                   </Link>
                 </div>
 
-                <ul className="space-y-1.5">
+                <ul className="max-h-[340px] space-y-1 overflow-y-auto pr-1">
                   {categories.map((category) => {
                     const isSelected = activeCategory?.id === category.id;
                     return (
                       <li key={category.id}>
                         <Link
                           href={`/categories/${category.slug}`}
-                          onMouseEnter={() => setActiveCategoryId(category.id)}
+                          onMouseEnter={() => handleSelectCategory(category.id)}
                           className={cn(
-                            "flex items-center justify-between rounded-2xl border px-3 py-2.5 transition-all",
+                            "flex items-center justify-between rounded-xl border px-2.5 py-1.5 transition-all",
                             isSelected
-                              ? "border-[#111111] bg-[#F7F7F5] shadow-xs"
+                              ? "border-[#111111] bg-[#F7F7F5]"
                               : "border-transparent hover:bg-[#F7F7F5]"
                           )}
                         >
-                          <div className="flex items-center gap-3 min-w-0">
-                            <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-xl border border-[#EAEAEA] bg-white">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="relative h-8 w-8 shrink-0 overflow-hidden rounded-lg border border-[#EAEAEA] bg-white">
                               {category.imageUrl && (
                                 <Image
                                   src={category.imageUrl}
                                   alt={category.name}
                                   fill
-                                  sizes="40px"
-                                  className="object-contain p-1"
+                                  sizes="32px"
+                                  className="object-contain p-0.5"
                                 />
                               )}
                             </div>
-                            <div className="min-w-0">
-                              <p
-                                className={cn(
-                                  "truncate text-sm",
-                                  isSelected
-                                    ? "font-bold text-[#111111]"
-                                    : "font-medium text-[#111111]"
-                                )}
-                              >
-                                {category.name}
-                              </p>
-                              <p className="font-mono text-[10px] text-[#777777]">
-                                {category.productCount ?? 0} instruments
-                              </p>
-                            </div>
+                            <p
+                              className={cn(
+                                "truncate text-[13px]",
+                                isSelected
+                                  ? "font-bold text-[#111111]"
+                                  : "font-medium text-[#111111]"
+                              )}
+                            >
+                              {category.name}
+                            </p>
                           </div>
-                          <ChevronRight
-                            className={cn(
-                              "h-4 w-4 shrink-0 transition-transform",
-                              isSelected
-                                ? "translate-x-0.5 text-[#111111]"
-                                : "text-[#777777]"
-                            )}
-                          />
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <span className="rounded-full bg-white px-2 py-0.5 font-mono text-[10px] font-semibold text-[#777777] border border-[#EAEAEA]">
+                              {category.productCount ?? 0}
+                            </span>
+                            <ChevronRight
+                              className={cn(
+                                "h-3.5 w-3.5 transition-transform",
+                                isSelected
+                                  ? "translate-x-0.5 text-[#111111]"
+                                  : "text-[#999999]"
+                              )}
+                            />
+                          </div>
                         </Link>
                       </li>
                     );
@@ -441,104 +526,194 @@ export function SiteHeader({
                 </ul>
               </div>
 
-              {/* MIDDLE: Subcategories of Hovered Category */}
-              <div className="col-span-4 border-r border-[#EAEAEA] pr-5">
-                {activeCategory && (
+              {/* COLUMN 2: Case A (Subcategories) OR Case B (Direct Products) */}
+              <div className="col-span-4 border-r border-[#EAEAEA] pr-4">
+                {activeCategory && activeSubcategories.length > 0 ? (
                   <div>
-                    <div className="mb-3 flex items-center justify-between">
-                      <div>
-                        <p className="font-mono text-[11px] uppercase tracking-wider text-[#777777]">
-                          Subcategories in
-                        </p>
-                        <h3 className="text-base font-bold text-[#111111]">
-                          {activeCategory.name}
-                        </h3>
-                      </div>
+                    <div className="mb-2 flex items-center justify-between">
+                      <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#777777]">
+                        Subcategories ({activeSubcategories.length})
+                      </p>
                       <Link
-                        href="/subcategories"
-                        className="text-xs font-semibold text-[#777777] hover:text-[#111111]"
+                        href={`/categories/${activeCategory.slug}`}
+                        className="text-[11px] font-semibold text-[#111111] hover:underline"
                       >
-                        All Subcategories
+                        All in {activeCategory.name} →
                       </Link>
                     </div>
 
-                    <div className="space-y-2">
-                      {(activeCategory.subcategories ?? []).map((sub) => (
-                        <Link
-                          key={sub.id}
-                          href={`/categories/${activeCategory.slug}/${sub.slug}`}
-                          className="group flex items-start gap-3 rounded-2xl border border-[#EAEAEA] bg-white p-3 transition hover:border-[#111111] hover:bg-[#F7F7F5]"
-                        >
-                          <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-xl border border-[#EAEAEA] bg-[#F7F7F5]">
-                            {sub.imageUrl && (
-                              <Image
-                                src={sub.imageUrl}
-                                alt={sub.name}
-                                fill
-                                sizes="48px"
-                                className="object-contain p-1"
-                              />
+                    <div className="max-h-[340px] space-y-1.5 overflow-y-auto pr-1">
+                      {activeSubcategories.map((sub) => {
+                        const isHovered = hoveredSubcategoryId === sub.id;
+                        return (
+                          <Link
+                            key={sub.id}
+                            href={`/categories/${activeCategory.slug}/${sub.slug}`}
+                            onMouseEnter={() => {
+                              setHoveredSubcategoryId(sub.id);
+                              setHoveredProductId(null);
+                            }}
+                            className={cn(
+                              "group flex items-center gap-2.5 rounded-xl border p-2 transition-all",
+                              isHovered
+                                ? "border-[#111111] bg-[#F7F7F5]"
+                                : "border-[#EAEAEA] bg-white hover:border-[#111111] hover:bg-[#F7F7F5]"
                             )}
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center justify-between gap-2">
-                              <p className="truncate text-sm font-semibold text-[#111111] group-hover:underline">
+                          >
+                            <div className="relative h-9 w-9 shrink-0 overflow-hidden rounded-lg border border-[#EAEAEA] bg-[#F7F7F5]">
+                              {sub.imageUrl && (
+                                <Image
+                                  src={sub.imageUrl}
+                                  alt={sub.name}
+                                  fill
+                                  sizes="36px"
+                                  className="object-contain p-0.5"
+                                />
+                              )}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-xs font-semibold text-[#111111] group-hover:underline">
                                 {sub.name}
                               </p>
-                              <span className="rounded-full bg-[#F7F7F5] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#111111]">
-                                {sub.productCount ?? 0}
-                              </span>
-                            </div>
-                            {sub.description && (
-                              <p className="mt-0.5 line-clamp-1 text-xs text-[#777777]">
-                                {sub.description}
+                              <p className="font-mono text-[10px] text-[#777777]">
+                                {sub.productCount ?? 0} models
                               </p>
-                            )}
-                          </div>
-                        </Link>
-                      ))}
+                            </div>
+                            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#999999] group-hover:text-[#111111]" />
+                          </Link>
+                        );
+                      })}
                     </div>
                   </div>
+                ) : (
+                  activeCategory && (
+                    <div>
+                      <div className="mb-2 flex items-center justify-between">
+                        <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#777777]">
+                          Instruments in {activeCategory.name}
+                        </p>
+                        <Link
+                          href={`/categories/${activeCategory.slug}`}
+                          className="text-[11px] font-semibold text-[#111111] hover:underline"
+                        >
+                          View All →
+                        </Link>
+                      </div>
+
+                      {activeCategoryDirectProducts.length === 0 ? (
+                        <div className="rounded-xl border border-[#EAEAEA] bg-[#F7F7F5] p-4 text-xs text-[#777777]">
+                          Explore {activeCategory.name} specifications cleanly.
+                        </div>
+                      ) : (
+                        <div className="max-h-[340px] space-y-1.5 overflow-y-auto pr-1">
+                          {activeCategoryDirectProducts.map((prod) => {
+                            const isHovered = hoveredProductId === prod.id;
+                            return (
+                              <Link
+                                key={prod.id}
+                                href={`/products/${prod.slug}`}
+                                onMouseEnter={() => {
+                                  setHoveredProductId(prod.id);
+                                  setHoveredSubcategoryId(null);
+                                }}
+                                className={cn(
+                                  "group flex items-center gap-2.5 rounded-xl border p-2 transition-all",
+                                  isHovered
+                                    ? "border-[#111111] bg-[#F7F7F5]"
+                                    : "border-[#EAEAEA] bg-white hover:border-[#111111] hover:bg-[#F7F7F5]"
+                                )}
+                              >
+                                <div className="relative h-9 w-9 shrink-0 overflow-hidden rounded-lg border border-[#EAEAEA] bg-[#F7F7F5]">
+                                  {prod.images[0] && (
+                                    <Image
+                                      src={prod.images[0]}
+                                      alt={prod.name}
+                                      fill
+                                      sizes="36px"
+                                      className="object-contain p-0.5"
+                                    />
+                                  )}
+                                </div>
+                                <div className="min-w-0 flex-1">
+                                  <p className="truncate text-xs font-semibold text-[#111111] group-hover:underline">
+                                    {prod.name}
+                                  </p>
+                                  <p className="font-mono text-[10px] text-[#777777]">
+                                    {prod.brand?.name ? `${prod.brand.name} · ` : ""}
+                                    {formatINR(prod.price)}
+                                  </p>
+                                </div>
+                                <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-[#999999] group-hover:text-[#111111]" />
+                              </Link>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  )
                 )}
               </div>
 
-              {/* RIGHT: Dynamic Category Promotional Card (Image changes smoothly on hover!) */}
+              {/* COLUMN 3: Compact Dynamic Hover Preview Card */}
               <div className="col-span-4">
                 {activeCategory && (
                   <div
-                    key={activeCategory.id}
-                    className="flex h-full flex-col justify-between rounded-3xl border border-[#EAEAEA] bg-[#F7F7F5] p-5 transition-all duration-300"
+                    key={hoveredSubcategory?.id ?? hoveredDirectProduct?.id ?? activeCategory.id}
+                    className="flex h-full flex-col justify-between rounded-2xl border border-[#EAEAEA] bg-[#F7F7F5] p-4 transition-all duration-200"
                   >
-                    <div>
-                      <div className="relative aspect-[16/10] w-full overflow-hidden rounded-2xl border border-[#EAEAEA] bg-white">
-                        {activeCategory.imageUrl && (
-                          <Image
-                            src={activeCategory.imageUrl}
-                            alt={activeCategory.name}
-                            fill
-                            sizes="360px"
-                            className="object-contain p-4 transition-transform duration-500 hover:scale-105"
-                          />
-                        )}
-                        <span className="absolute left-3 top-3 rounded-full bg-[#F5B900] px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#111111]">
-                          {activeCategory.productCount ?? 0} Models
+                    <div className="space-y-3">
+                      <div className="relative h-36 w-full overflow-hidden rounded-xl border border-[#EAEAEA] bg-white">
+                        <Image
+                          src={previewImage}
+                          alt={previewTitle}
+                          fill
+                          sizes="300px"
+                          className="object-contain p-3 transition-transform duration-300 hover:scale-105"
+                        />
+                        <span className="absolute left-2.5 top-2.5 rounded-full bg-[#F5B900] px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#111111]">
+                          {previewCount} {previewCount === 1 ? "Model" : "Models"}
                         </span>
                       </div>
 
-                      <h4 className="mt-4 text-lg font-bold text-[#111111]">
-                        {activeCategory.name}
-                      </h4>
-                      <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-[#777777]">
-                        {activeCategory.description}
-                      </p>
+                      <div>
+                        <h4 className="line-clamp-1 text-sm font-bold text-[#111111]">
+                          {previewTitle}
+                        </h4>
+                        {previewDescription && (
+                          <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-[#777777]">
+                            {previewDescription}
+                          </p>
+                        )}
+                      </div>
+
+                      {/* When hovering a subcategory with Case A, show compact sample products inside it */}
+                      {hoveredSubcategory && hoveredSubProducts.length > 0 && (
+                        <div className="space-y-1 border-t border-[#EAEAEA] pt-2">
+                          <p className="font-mono text-[9px] uppercase tracking-wider text-[#777777]">
+                            Popular in {hoveredSubcategory.name}
+                          </p>
+                          {hoveredSubProducts.map((sp) => (
+                            <Link
+                              key={sp.id}
+                              href={`/products/${sp.slug}`}
+                              className="flex items-center justify-between gap-2 rounded-lg bg-white px-2 py-1 text-[11px] hover:bg-[#111111] hover:text-white transition"
+                            >
+                              <span className="truncate font-medium">{sp.name}</span>
+                              <span className="shrink-0 font-mono font-bold">
+                                {formatINR(sp.price)}
+                              </span>
+                            </Link>
+                          ))}
+                        </div>
+                      )}
                     </div>
 
                     <Link
-                      href={`/categories/${activeCategory.slug}`}
-                      className="mt-4 inline-flex h-10 w-full items-center justify-center gap-2 rounded-full bg-[#F5B900] px-5 text-xs font-semibold text-[#111111] transition hover:bg-[#E0A800]"
+                      href={previewHref}
+                      className="mt-3 inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-full bg-[#F5B900] px-4 text-xs font-bold text-[#111111] transition hover:bg-[#E0A800]"
                     >
-                      Explore {activeCategory.name}
-                      <ArrowRight className="h-3.5 w-3.5" />
+                      <span className="truncate">{previewCta}</span>
+                      <ArrowRight className="h-3.5 w-3.5 shrink-0" />
                     </Link>
                   </div>
                 )}
@@ -548,20 +723,20 @@ export function SiteHeader({
         </div>
       )}
 
-      {/* DYNAMIC 3-SECTION BRANDS MEGA MENU */}
+      {/* COMPACT 3-COLUMN BRANDS MEGA MENU */}
       {activeMenu === "brands" && brands.length > 0 && (
-        <div className="hidden lg:block absolute inset-x-0 top-full border-b border-[#EAEAEA] bg-white shadow-[0_24px_60px_rgba(17,17,17,0.10)]">
-          <div className="container-shell py-7">
-            <div className="grid grid-cols-12 gap-7">
-              {/* LEFT: Authorized Brands List */}
-              <div className="col-span-4 border-r border-[#EAEAEA] pr-5">
-                <div className="mb-3 flex items-center justify-between px-2">
-                  <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#777777]">
-                    Authorized OEM Partners
+        <div className="hidden lg:block absolute inset-x-0 top-full z-50 border-b border-[#EAEAEA] bg-white/98 shadow-[0_18px_45px_rgba(17,17,17,0.10)]">
+          <div className="mx-auto max-w-[1120px] px-6 py-4">
+            <div className="grid grid-cols-12 gap-5">
+              {/* COLUMN 1: Brands */}
+              <div className="col-span-4 border-r border-[#EAEAEA] pr-4">
+                <div className="mb-2 flex items-center justify-between px-1.5">
+                  <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#777777]">
+                    Authorized Brands ({brands.length})
                   </p>
                   <Link
                     href="/brands"
-                    className="text-xs font-semibold text-[#111111] hover:underline"
+                    className="text-[11px] font-semibold text-[#111111] hover:underline"
                   >
                     All Brands →
                   </Link>
@@ -576,30 +751,38 @@ export function SiteHeader({
                           href={`/brands/${brand.slug}`}
                           onMouseEnter={() => setActiveBrandId(brand.id)}
                           className={cn(
-                            "flex items-center justify-between rounded-2xl border px-4 py-3 transition-all",
+                            "flex items-center justify-between rounded-xl border px-3 py-2 transition-all",
                             isSelected
-                              ? "border-[#111111] bg-[#F7F7F5] shadow-xs"
+                              ? "border-[#111111] bg-[#F7F7F5]"
                               : "border-transparent hover:bg-[#F7F7F5]"
                           )}
                         >
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-2">
-                              <span className="font-mono text-sm font-bold text-[#111111]">
-                                {brand.name}
-                              </span>
-                              {isSelected && (
-                                <span className="h-1.5 w-1.5 rounded-full bg-[#F5B900]" />
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="relative h-8 w-8 shrink-0 overflow-hidden rounded-lg border border-[#EAEAEA] bg-white">
+                              {(brand.logoUrl || brand.bannerUrl) && (
+                                <Image
+                                  src={brand.logoUrl || brand.bannerUrl || ""}
+                                  alt={brand.name}
+                                  fill
+                                  sizes="32px"
+                                  className="object-contain p-0.5"
+                                />
                               )}
                             </div>
-                            <p className="mt-0.5 truncate text-[11px] text-[#777777]">
-                              {brand.origin}
-                            </p>
+                            <div className="min-w-0">
+                              <span className="font-mono text-[13px] font-bold text-[#111111]">
+                                {brand.name}
+                              </span>
+                              <p className="truncate text-[10px] text-[#777777]">
+                                {brand.origin || "Global OEM"}
+                              </p>
+                            </div>
                           </div>
-                          <div className="flex items-center gap-2">
-                            <span className="rounded-full border border-[#EAEAEA] bg-white px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#111111]">
+                          <div className="flex items-center gap-1.5">
+                            <span className="rounded-full border border-[#EAEAEA] bg-white px-2 py-0.5 font-mono text-[10px] font-semibold text-[#111111]">
                               {brand.productCount ?? 0}
                             </span>
-                            <ChevronRight className="h-4 w-4 text-[#777777]" />
+                            <ChevronRight className="h-3.5 w-3.5 text-[#777777]" />
                           </div>
                         </Link>
                       </li>
@@ -608,95 +791,111 @@ export function SiteHeader({
                 </ul>
               </div>
 
-              {/* MIDDLE: Brand Overview + Featured Instruments for Hovered Brand */}
-              <div className="col-span-4 border-r border-[#EAEAEA] pr-5">
+              {/* COLUMN 2: Real Categories & Products strictly belonging to Active Brand */}
+              <div className="col-span-4 border-r border-[#EAEAEA] pr-4">
                 {activeBrand && (
-                  <div>
-                    <p className="font-mono text-[11px] uppercase tracking-wider text-[#777777]">
-                      Featured from {activeBrand.name}
-                    </p>
-                    <h3 className="mt-1 text-sm font-semibold text-[#111111]">
-                      {activeBrand.tagline}
-                    </h3>
+                  <div className="max-h-[340px] space-y-3 overflow-y-auto pr-1">
+                    <div>
+                      <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#777777]">
+                        {activeBrand.name} Categories ({activeBrandCategories.length})
+                      </p>
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {activeBrandCategories.map((cat) => (
+                          <Link
+                            key={cat.id}
+                            href={`/categories/${cat.slug}`}
+                            className="inline-flex items-center gap-1 rounded-full border border-[#EAEAEA] bg-[#F7F7F5] px-2.5 py-1 text-[11px] font-semibold text-[#111111] transition hover:border-[#111111] hover:bg-[#F5B900]"
+                          >
+                            <span>{cat.name}</span>
+                            <span className="font-mono text-[9px] text-[#777777]">
+                              ({cat.productCount ?? 0})
+                            </span>
+                          </Link>
+                        ))}
+                      </div>
+                    </div>
 
-                    <div className="mt-4 space-y-2.5">
-                      {activeBrandProducts.map((prod) => (
-                        <Link
-                          key={prod.id}
-                          href={`/products/${prod.slug}`}
-                          className="group flex items-center gap-3 rounded-2xl border border-[#EAEAEA] bg-white p-2.5 transition hover:border-[#111111] hover:bg-[#F7F7F5]"
-                        >
-                          <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-xl border border-[#EAEAEA] bg-[#F7F7F5]">
-                            {prod.images[0] && (
-                              <Image
-                                src={prod.images[0]}
-                                alt={prod.name}
-                                fill
-                                sizes="56px"
-                                className="object-contain p-1.5"
-                              />
-                            )}
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <p className="font-mono text-[10px] font-semibold text-[#777777]">
-                              {prod.modelNumber}
-                            </p>
-                            <p className="truncate text-xs font-semibold text-[#111111] group-hover:underline">
-                              {prod.name}
-                            </p>
-                            <p className="mt-0.5 font-mono text-xs font-bold text-[#111111]">
-                              {formatINR(prod.price)}
-                            </p>
-                          </div>
-                          <ArrowUpRight className="h-4 w-4 shrink-0 text-[#777777] group-hover:text-[#111111]" />
-                        </Link>
-                      ))}
+                    <div>
+                      <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#777777]">
+                        {activeBrand.name} Instruments
+                      </p>
+                      <div className="mt-1.5 space-y-1.5">
+                        {activeBrandProducts.map((prod) => (
+                          <Link
+                            key={prod.id}
+                            href={`/products/${prod.slug}`}
+                            className="group flex items-center gap-2.5 rounded-xl border border-[#EAEAEA] bg-white p-2 transition hover:border-[#111111] hover:bg-[#F7F7F5]"
+                          >
+                            <div className="relative h-9 w-9 shrink-0 overflow-hidden rounded-lg border border-[#EAEAEA] bg-[#F7F7F5]">
+                              {prod.images[0] && (
+                                <Image
+                                  src={prod.images[0]}
+                                  alt={prod.name}
+                                  fill
+                                  sizes="36px"
+                                  className="object-contain p-0.5"
+                                />
+                              )}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-xs font-semibold text-[#111111] group-hover:underline">
+                                {prod.name}
+                              </p>
+                              <p className="font-mono text-[10px] text-[#777777]">
+                                {formatINR(prod.price)}
+                              </p>
+                            </div>
+                            <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-[#999999] group-hover:text-[#111111]" />
+                          </Link>
+                        ))}
+                      </div>
                     </div>
                   </div>
                 )}
               </div>
 
-              {/* RIGHT: Dynamic Brand Promotional Showcase */}
+              {/* COLUMN 3: Dynamic Brand Featured Card */}
               <div className="col-span-4">
                 {activeBrand && (
                   <div
                     key={activeBrand.id}
-                    className="flex h-full flex-col justify-between rounded-3xl border border-[#EAEAEA] bg-[#F7F7F5] p-5 transition-all duration-300"
+                    className="flex h-full flex-col justify-between rounded-2xl border border-[#EAEAEA] bg-[#F7F7F5] p-4 transition-all duration-200"
                   >
-                    <div>
-                      <div className="relative aspect-[16/10] w-full overflow-hidden rounded-2xl border border-[#EAEAEA] bg-white">
-                        {(activeBrand.bannerUrl || activeBrandProducts[0]?.images[0]) && (
-                          <Image
-                            src={
-                              activeBrand.bannerUrl ||
-                              activeBrandProducts[0]?.images[0] ||
-                              "/images/hero-bench.jpg"
-                            }
-                            alt={activeBrand.name}
-                            fill
-                            sizes="360px"
-                            className="object-contain p-4 transition-transform duration-500 hover:scale-105"
-                          />
-                        )}
-                        <span className="absolute left-3 top-3 inline-flex items-center gap-1 rounded-full bg-[#111111] px-2.5 py-0.5 font-mono text-[10px] font-bold text-white">
+                    <div className="space-y-3">
+                      <div className="relative h-36 w-full overflow-hidden rounded-xl border border-[#EAEAEA] bg-white">
+                        <Image
+                          src={
+                            activeBrand.logoUrl ||
+                            activeBrand.bannerUrl ||
+                            activeBrandProducts[0]?.images[0] ||
+                            "/images/hero-bench.jpg"
+                          }
+                          alt={activeBrand.name}
+                          fill
+                          sizes="300px"
+                          className="object-contain p-4 transition-transform duration-300 hover:scale-105"
+                        />
+                        <span className="absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-[#111111] px-2.5 py-0.5 font-mono text-[10px] font-bold text-white">
                           <Award className="h-3 w-3 text-[#F5B900]" />
                           {activeBrand.name}
                         </span>
                       </div>
 
-                      <h4 className="mt-4 text-lg font-bold text-[#111111]">
-                        {activeBrand.name} Instrumentation
-                      </h4>
-                      <p className="mt-1.5 line-clamp-3 text-xs leading-relaxed text-[#777777]">
-                        {activeBrand.description}
-                      </p>
+                      <div>
+                        <h4 className="text-sm font-bold text-[#111111]">
+                          {activeBrand.name} Instrumentation
+                        </h4>
+                        <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-[#777777]">
+                          {activeBrand.description}
+                        </p>
+                      </div>
                     </div>
 
                     <Link
                       href={`/brands/${activeBrand.slug}`}
-                      className="mt-4 inline-flex h-10 w-full items-center justify-center gap-2 rounded-full bg-[#F5B900] px-5 text-xs font-semibold text-[#111111] transition hover:bg-[#E0A800]"
+                      className="mt-3 inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-full bg-[#F5B900] px-4 text-xs font-bold text-[#111111] transition hover:bg-[#E0A800]"
                     >
-                      Explore {activeBrand.name}
+                      <span>Explore {activeBrand.name}</span>
                       <ArrowRight className="h-3.5 w-3.5" />
                     </Link>
                   </div>
@@ -719,7 +918,7 @@ export function SiteHeader({
             className="fixed inset-0 bg-[#111111]/40 backdrop-blur-[2px]"
             onClick={() => setMobileOpen(false)}
           />
-          <div className="relative z-10 flex h-full w-full max-w-sm flex-col bg-white border-r border-[#EAEAEA]">
+          <div className="relative z-10 flex h-full w-full max-w-sm flex-col border-r border-[#EAEAEA] bg-white">
             <div className="flex items-center justify-between border-b border-[#EAEAEA] px-5 py-4">
               <Image
                 src="/logo.png"
@@ -755,7 +954,7 @@ export function SiteHeader({
                     className={cn(
                       "flex items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-medium transition",
                       pathname === link.href
-                        ? "bg-[#F7F7F5] text-[#111111] font-semibold"
+                        ? "bg-[#F7F7F5] font-semibold text-[#111111]"
                         : "text-[#111111] hover:bg-[#F7F7F5]"
                     )}
                   >
@@ -768,7 +967,7 @@ export function SiteHeader({
               {categories.length > 0 && (
                 <div>
                   <p className="mb-2 px-2 font-mono text-[11px] uppercase tracking-wider text-[#777777]">
-                    Browse Categories
+                    Browse Categories ({categories.length})
                   </p>
                   <div className="space-y-1.5">
                     {categories.map((cat) => {
@@ -777,16 +976,19 @@ export function SiteHeader({
                       return (
                         <div
                           key={cat.id}
-                          className="rounded-xl border border-[#EAEAEA] bg-white overflow-hidden"
+                          className="overflow-hidden rounded-xl border border-[#EAEAEA] bg-white"
                         >
                           <div className="flex items-center justify-between px-3.5 py-2.5">
                             <Link
                               href={`/categories/${cat.slug}`}
-                              className="text-sm font-medium text-[#111111]"
+                              className="flex items-center gap-2 text-sm font-medium text-[#111111]"
                             >
-                              {cat.name}
+                              <span>{cat.name}</span>
+                              <span className="font-mono text-[10px] text-[#777777]">
+                                ({cat.productCount ?? 0})
+                              </span>
                             </Link>
-                            {hasSubs && (
+                            {hasSubs ? (
                               <button
                                 type="button"
                                 onClick={() =>
@@ -802,17 +1004,28 @@ export function SiteHeader({
                                   )}
                                 />
                               </button>
+                            ) : (
+                              <Link
+                                href={`/categories/${cat.slug}`}
+                                className="p-1 text-[#777777]"
+                                aria-label={`Explore ${cat.name}`}
+                              >
+                                <ChevronRight className="h-4 w-4" />
+                              </Link>
                             )}
                           </div>
                           {hasSubs && expanded && (
-                            <div className="border-t border-[#EAEAEA] bg-[#F7F7F5] px-3.5 py-2 space-y-1">
+                            <div className="space-y-1 border-t border-[#EAEAEA] bg-[#F7F7F5] px-3.5 py-2">
                               {cat.subcategories!.map((sub) => (
                                 <Link
                                   key={sub.id}
                                   href={`/categories/${cat.slug}/${sub.slug}`}
-                                  className="block py-1.5 text-xs text-[#777777] hover:text-[#111111]"
+                                  className="flex items-center justify-between py-1.5 text-xs text-[#777777] hover:text-[#111111]"
                                 >
-                                  {sub.name}
+                                  <span>{sub.name}</span>
+                                  <span className="font-mono text-[10px]">
+                                    {sub.productCount ?? 0}
+                                  </span>
                                 </Link>
                               ))}
                             </div>
@@ -824,13 +1037,13 @@ export function SiteHeader({
                 </div>
               )}
 
-              <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-[#EAEAEA]">
+              <div className="grid grid-cols-2 gap-2.5 border-t border-[#EAEAEA] pt-2">
                 <Link
-                  href="/account"
+                  href={customerUser ? "/account" : "/auth/signin"}
                   className="flex items-center justify-center gap-2 rounded-full border border-[#EAEAEA] py-2.5 text-xs font-semibold text-[#111111]"
                 >
                   <User className="h-3.5 w-3.5" />
-                  Account
+                  {customerUser ? "Account" : "Sign In"}
                 </Link>
                 <Link
                   href="/orders/track"

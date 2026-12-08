@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import {
+  AlertTriangle,
   ArrowRight,
   Building2,
   CheckCircle2,
@@ -13,39 +14,67 @@ import {
   ShieldCheck,
   Truck,
 } from "lucide-react";
+import { useCustomerAuth } from "@/components/auth/CustomerAuthProvider";
 import { Breadcrumbs } from "@/components/ui/Breadcrumbs";
 import { useCart } from "@/components/cart/CartProvider";
 import { cn, formatINR } from "@/lib/utils";
 
-function generateOrderNumber() {
-  const year = new Date().getFullYear();
-  const suffix = String(Date.now()).slice(-4);
-  return {
-    orderNumber: `LVK-${year}-${suffix}`,
-    createdAt: new Date().toISOString(),
-  };
+interface RazorpayCheckoutInstance {
+  open: () => void;
+  on: (event: string, cb: (resp: Record<string, unknown>) => void) => void;
+}
+
+declare global {
+  interface Window {
+    Razorpay?: new (options: Record<string, unknown>) => RazorpayCheckoutInstance;
+  }
+}
+
+function loadRazorpayScript(): Promise<boolean> {
+  if (typeof window === "undefined") return Promise.resolve(false);
+  if (window.Razorpay) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.async = true;
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
 }
 
 export default function CheckoutPage() {
   const router = useRouter();
+  const { user, loginWithGoogle } = useCustomerAuth();
   const { items, subtotal, clearCart } = useCart();
 
-  const [fullName, setFullName] = useState("");
-  const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
-  const [address, setAddress] = useState("");
-  const [city, setCity] = useState("");
-  const [stateName, setStateName] = useState("");
-  const [pinCode, setPinCode] = useState("");
+  const [fullNameDraft, setFullNameDraft] = useState<string | null>(null);
+  const [emailDraft, setEmailDraft] = useState<string | null>(null);
+  const [phoneDraft, setPhoneDraft] = useState<string | null>(null);
+  const [addressDraft, setAddressDraft] = useState<string | null>(null);
+  const [cityDraft, setCityDraft] = useState<string | null>(null);
+  const [stateDraft, setStateDraft] = useState<string | null>(null);
+  const [pinDraft, setPinDraft] = useState<string | null>(null);
 
   const [needsGst, setNeedsGst] = useState(true);
-  const [companyName, setCompanyName] = useState("");
-  const [gstin, setGstin] = useState("");
+  const [companyDraft, setCompanyDraft] = useState<string | null>(null);
+  const [gstDraft, setGstDraft] = useState<string | null>(null);
   const [sameBilling, setSameBilling] = useState(true);
   const [billingAddress, setBillingAddress] = useState("");
 
   const [paymentMethod, setPaymentMethod] = useState<"razorpay" | "po">("razorpay");
   const [submitting, setSubmitting] = useState(false);
+  const [checkoutError, setCheckoutError] = useState("");
+
+  const fullName = fullNameDraft ?? user?.full_name ?? "";
+  const email = emailDraft ?? user?.email ?? "";
+  const phone = phoneDraft ?? user?.phone_number ?? "";
+  const address = addressDraft ?? user?.address_line_1 ?? "";
+  const city = cityDraft ?? user?.city ?? "";
+  const stateName = stateDraft ?? user?.state ?? "";
+  const pinCode = pinDraft ?? user?.pincode ?? "";
+  const companyName = companyDraft ?? user?.company_name ?? "";
+  const gstin = gstDraft ?? user?.gst_number ?? "";
 
   const gstAmount = Math.round(subtotal * 0.18);
   const grandTotal = subtotal + gstAmount;
@@ -53,48 +82,139 @@ export default function CheckoutPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (items.length === 0) return;
+    setCheckoutError("");
+
+    if (!user) {
+      setCheckoutError("Please sign in with Google below before completing checkout.");
+      return;
+    }
+
     setSubmitting(true);
-
-    const { orderNumber, createdAt } = generateOrderNumber();
-
-    const orderRecord = {
-      orderNumber,
-      createdAt,
-      status: paymentMethod === "razorpay" ? "Confirmed" : "Proforma Requested",
-      paymentStatus: paymentMethod === "razorpay" ? "Paid (Razorpay)" : "Pending PO",
-      paymentMethod:
-        paymentMethod === "razorpay"
-          ? "Razorpay (UPI / Card / NetBanking)"
-          : "Institutional Purchase Order",
-      customer: { fullName, email, phone },
-      shippingAddress: { address, city, state: stateName, pinCode },
-      billing: {
-        needsGst,
-        companyName,
-        gstin,
-        address: sameBilling
-          ? `${address}, ${city}, ${stateName} - ${pinCode}`
-          : billingAddress,
-      },
-      items,
-      subtotal,
-      gstAmount,
-      grandTotal,
+    const shippingPayload = {
+      fullName,
+      phone,
+      companyName: needsGst ? companyName : "",
+      gstNumber: needsGst ? gstin : "",
+      addressLine1: address,
+      addressLine2: sameBilling ? "" : billingAddress,
+      city,
+      state: stateName,
+      pincode: pinCode,
     };
 
     try {
-      const existingRaw = localStorage.getItem("lovokit_orders_v1");
-      const existing = existingRaw ? JSON.parse(existingRaw) : [];
-      localStorage.setItem(
-        "lovokit_orders_v1",
-        JSON.stringify([orderRecord, ...(Array.isArray(existing) ? existing : [])])
-      );
-    } catch {
-      // Ignore storage error
-    }
+      if (paymentMethod === "po") {
+        const res = await fetch("/api/account/orders", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            items: items.map((i) => ({ productId: i.productId, quantity: i.quantity })),
+            shippingAddress: shippingPayload,
+            paymentMethod: "quotation",
+            isBusinessPurchase: needsGst,
+          }),
+        });
+        const data = (await res.json()) as {
+          order?: { order_number?: string };
+          error?: string;
+        };
+        if (!res.ok || !data.order?.order_number) {
+          setCheckoutError(data.error || "Unable to submit purchase order.");
+          setSubmitting(false);
+          return;
+        }
+        clearCart();
+        router.push(
+          `/orders/confirmation?order=${encodeURIComponent(data.order.order_number)}`
+        );
+        return;
+      }
 
-    clearCart();
-    router.push(`/orders/confirmation?order=${encodeURIComponent(orderNumber)}`);
+      const scriptOk = await loadRazorpayScript();
+      if (!scriptOk || !window.Razorpay) {
+        setCheckoutError("Could not load Razorpay Checkout SDK. Check your connection.");
+        setSubmitting(false);
+        return;
+      }
+
+      const createRes = await fetch("/api/razorpay/create-order", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          items: items.map((i) => ({ productId: i.productId, quantity: i.quantity })),
+          shippingAddress: shippingPayload,
+          isBusinessPurchase: needsGst,
+          idempotencyKey: `chk-${user.id}-${items.map((i) => `${i.productId}:${i.quantity}`).join(",")}`,
+        }),
+      });
+      const createData = (await createRes.json()) as {
+        keyId?: string;
+        razorpayOrderId?: string;
+        amountPaise?: number;
+        currency?: string;
+        customerPrefill?: { name?: string; email?: string; contact?: string };
+        error?: string;
+      };
+
+      if (!createRes.ok || !createData.razorpayOrderId || !createData.keyId) {
+        setCheckoutError(createData.error || "Unable to initiate Razorpay payment.");
+        setSubmitting(false);
+        return;
+      }
+
+      const rzp = new window.Razorpay({
+        key: createData.keyId,
+        amount: createData.amountPaise,
+        currency: createData.currency || "INR",
+        name: "LOVOKIT",
+        description: "Industrial Instrumentation Order",
+        order_id: createData.razorpayOrderId,
+        prefill: createData.customerPrefill,
+        theme: { color: "#111111" },
+        handler: async (resp: {
+          razorpay_order_id: string;
+          razorpay_payment_id: string;
+          razorpay_signature: string;
+        }) => {
+          const verifyRes = await fetch("/api/razorpay/verify", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(resp),
+          });
+          const verifyData = (await verifyRes.json()) as {
+            verified?: boolean;
+            order?: { order_number?: string };
+            error?: string;
+          };
+          if (!verifyRes.ok || !verifyData.verified) {
+            setCheckoutError(verifyData.error || "Payment verification failed.");
+            setSubmitting(false);
+            return;
+          }
+          clearCart();
+          router.push(
+            `/orders/confirmation?order=${encodeURIComponent(verifyData.order?.order_number || createData.razorpayOrderId || "CONFIRMED")}`
+          );
+        },
+        modal: {
+          ondismiss: () => {
+            void fetch("/api/razorpay/status", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                razorpayOrderId: createData.razorpayOrderId,
+                status: "cancelled",
+              }),
+            }).catch(() => {});
+            setSubmitting(false);
+          },
+        },
+      });
+      rzp.open();
+    } catch {
+      setCheckoutError("Network error completing checkout.");
+      setSubmitting(false);
+    }
   };
 
   if (items.length === 0) {
@@ -172,8 +292,8 @@ export default function CheckoutPage() {
                     required
                     type="text"
                     value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    placeholder="e.g. Arvind Kulkarni"
+                    onChange={(e) => setFullNameDraft(e.target.value)}
+                    placeholder="Full Name / Lab Contact"
                     className="mt-1.5 h-11 w-full rounded-xl border border-[#EAEAEA] bg-[#F7F7F5] px-4 text-sm focus:border-[#111111] focus:bg-white focus:outline-none"
                   />
                 </div>
@@ -185,7 +305,7 @@ export default function CheckoutPage() {
                     required
                     type="email"
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => setEmailDraft(e.target.value)}
                     placeholder="engineer@company.com"
                     className="mt-1.5 h-11 w-full rounded-xl border border-[#EAEAEA] bg-[#F7F7F5] px-4 text-sm focus:border-[#111111] focus:bg-white focus:outline-none"
                   />
@@ -198,7 +318,7 @@ export default function CheckoutPage() {
                     required
                     type="tel"
                     value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
+                    onChange={(e) => setPhoneDraft(e.target.value)}
                     placeholder="+91 98XXXXXXXX"
                     className="mt-1.5 h-11 w-full rounded-xl border border-[#EAEAEA] bg-[#F7F7F5] px-4 text-sm focus:border-[#111111] focus:bg-white focus:outline-none"
                   />
@@ -211,7 +331,7 @@ export default function CheckoutPage() {
                     required
                     type="text"
                     value={address}
-                    onChange={(e) => setAddress(e.target.value)}
+                    onChange={(e) => setAddressDraft(e.target.value)}
                     placeholder="Plot 42, Electronics Estate, MIDC"
                     className="mt-1.5 h-11 w-full rounded-xl border border-[#EAEAEA] bg-[#F7F7F5] px-4 text-sm focus:border-[#111111] focus:bg-white focus:outline-none"
                   />
@@ -224,7 +344,7 @@ export default function CheckoutPage() {
                     required
                     type="text"
                     value={city}
-                    onChange={(e) => setCity(e.target.value)}
+                    onChange={(e) => setCityDraft(e.target.value)}
                     placeholder="Pune"
                     className="mt-1.5 h-11 w-full rounded-xl border border-[#EAEAEA] bg-[#F7F7F5] px-4 text-sm focus:border-[#111111] focus:bg-white focus:outline-none"
                   />
@@ -238,7 +358,7 @@ export default function CheckoutPage() {
                       required
                       type="text"
                       value={stateName}
-                      onChange={(e) => setStateName(e.target.value)}
+                      onChange={(e) => setStateDraft(e.target.value)}
                       placeholder="Maharashtra"
                       className="mt-1.5 h-11 w-full rounded-xl border border-[#EAEAEA] bg-[#F7F7F5] px-4 text-sm focus:border-[#111111] focus:bg-white focus:outline-none"
                     />
@@ -251,7 +371,7 @@ export default function CheckoutPage() {
                       required
                       type="text"
                       value={pinCode}
-                      onChange={(e) => setPinCode(e.target.value)}
+                      onChange={(e) => setPinDraft(e.target.value)}
                       placeholder="411026"
                       className="mt-1.5 h-11 w-full rounded-xl border border-[#EAEAEA] bg-[#F7F7F5] px-4 font-mono text-sm focus:border-[#111111] focus:bg-white focus:outline-none"
                     />
@@ -289,7 +409,7 @@ export default function CheckoutPage() {
                     <input
                       type="text"
                       value={companyName}
-                      onChange={(e) => setCompanyName(e.target.value)}
+                      onChange={(e) => setCompanyDraft(e.target.value)}
                       placeholder="e.g. Apex Power Systems Pvt. Ltd."
                       className="mt-1.5 h-11 w-full rounded-xl border border-[#EAEAEA] bg-[#F7F7F5] px-4 text-sm focus:border-[#111111] focus:bg-white focus:outline-none"
                     />
@@ -301,7 +421,7 @@ export default function CheckoutPage() {
                     <input
                       type="text"
                       value={gstin}
-                      onChange={(e) => setGstin(e.target.value.toUpperCase())}
+                      onChange={(e) => setGstDraft(e.target.value.toUpperCase())}
                       placeholder="27AABCU9603R1ZM"
                       maxLength={15}
                       className="mt-1.5 h-11 w-full rounded-xl border border-[#EAEAEA] bg-[#F7F7F5] px-4 font-mono text-sm uppercase focus:border-[#111111] focus:bg-white focus:outline-none"
@@ -450,9 +570,31 @@ export default function CheckoutPage() {
                 </div>
               </dl>
 
+              {checkoutError && (
+                <div className="mt-4 flex items-center gap-2 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-medium text-red-700">
+                  <AlertTriangle className="h-4 w-4 shrink-0" />
+                  {checkoutError}
+                </div>
+              )}
+
+              {!user && (
+                <div className="mt-4 rounded-2xl border border-[#EAEAEA] bg-white p-4 space-y-2.5">
+                  <p className="text-xs font-semibold text-[#111111]">
+                    Sign in with Google to link this order to your LOVOKIT account
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void loginWithGoogle(true)}
+                    className="h-10 w-full rounded-full border border-[#111111] bg-white text-xs font-bold text-[#111111] hover:bg-[#111111] hover:text-white"
+                  >
+                    Continue with Google
+                  </button>
+                </div>
+              )}
+
               <button
                 type="submit"
-                disabled={submitting}
+                disabled={submitting || !user}
                 className="mt-6 inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#F5B900] px-6 text-sm font-semibold text-[#111111] transition hover:bg-[#E0A800] disabled:opacity-60"
               >
                 <Lock className="h-4 w-4" />
